@@ -1,0 +1,13 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('launcher', {
+  close: () => ipcRenderer.invoke('close'),
+  connect: () => ipcRenderer.invoke('connect'),
+  connectWifi: (ip, port) => ipcRenderer.invoke('connect-wifi', ip, port),
+  listPackages: () => ipcRenderer.invoke('list-packages'),
+  launchApp: (pkg, config) => ipcRenderer.invoke('launch-app', pkg, config),
+  getPreferences: (pkg) => ipcRenderer.invoke('get-preferences', pkg),
+  resetPreferences: (pkg) => ipcRenderer.invoke('reset-preferences', pkg),
+  mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
+  activateAudio: () => ipcRenderer.invoke('activate-audio')
+});
