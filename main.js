@@ -59,7 +59,7 @@ ipcMain.handle('connect', async () => {
   const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
   const devices = lines.filter(l => l.endsWith('device')).map(l => l.split('\t')[0]);
   if (devices.length === 1) currentDevice = devices[0];
-  return output;
+  return { output, devices };
 });
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
