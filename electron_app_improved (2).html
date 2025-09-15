@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>SCRCPY Launcher</title>
+<style>
+  body { 
+    margin: 0; 
+    background: transparent; 
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    padding: 8px;
+    width: 416px;
+    height: 940px;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  #window {
+    -webkit-app-region: drag;
+    position: relative;
+    width: 400px;
+    height: 600px;
+    padding: 20px;
+    background: rgba(32, 32, 32, 0.95);
+    backdrop-filter: blur(20px);
+    color: #fff;
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 
+                0 0 0 1px rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    transition: border-color 0.3s ease;
+    box-sizing: border-box;
+    overflow: hidden;
+    max-width: 400px;
+    max-height: 600px;
+    min-width: 400px;
+    min-height: 600px;
+  }
+
+  #window:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+  
+  #close {
+    -webkit-app-region: no-drag;
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    cursor: pointer;
+    font-weight: bold;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 16px;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+  }
+
+  #close:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+  
+  button, input { 
+    -webkit-app-region: no-drag; 
+  }
+  
+  .top-btns { 
+    display: flex; 
+    gap: 10px; 
+    margin-top: 20px;
+    flex-shrink: 0;
+  }
+  
+  .top-btns button { 
+    flex: 1; 
+    padding: 8px 12px; 
+    border: 1px solid rgba(255, 255, 255, 0.2); 
+    border-radius: 6px; 
+    background: rgba(255, 255, 255, 0.1); 
+    color: #fff; 
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  
+  .top-btns button:hover { 
+    background: rgba(255, 255, 255, 0.2); 
+    border-color: rgba(255, 255, 255, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .top-btns button:active {
+    transform: scale(0.98);
+  }
+
+  #connectBtn {
+    background: #0078d4;
+    border-color: #106ebe;
+  }
+
+  #connectBtn:hover {
+    background: #106ebe;
+  }
+  
+  #status { 
+    margin: 0;
+    font-size: 12px; 
+    opacity: 0.8;
+    padding: 6px 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    min-height: 16px;
+    flex-shrink: 0;
+  }
+  
+  #search { 
+    width: 100%; 
+    padding: 8px 12px 8px 35px; 
+    border-radius: 6px; 
+    border: 1px solid rgba(255, 255, 255, 0.2); 
+    background: rgba(255, 255, 255, 0.1); 
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+    transition: all 0.2s ease;
+    position: relative;
+    box-sizing: border-box;
+    flex-shrink: 0;
+  }
+
+  #search::placeholder {
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  #search:focus {
+    border-color: #0078d4;
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.2);
+  }
+
+  .search-container {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 14px;
+    pointer-events: none;
+  }
+  
+  #lists { 
+    flex: 1;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 10px;
+    overflow-y: auto;
+    margin: 0;
+    min-height: 0;
+  }
+  
+  .section-header { 
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center; 
+    font-size: 12px;
+    font-weight: 600;
+    margin: 8px 0 8px 0;
+    padding: 8px 5px;
+    color: rgba(255, 255, 255, 0.8);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .section-header:hover {
+    color: rgba(255, 255, 255, 1);
+  }
+
+  .section-header:first-child {
+    margin-top: 0;
+  }
+  
+  ul { 
+    list-style: none; 
+    padding: 0; 
+    margin: 0 0 15px 0;
+  }
+
+  ul:last-child {
+    margin-bottom: 0;
+  }
+  
+  li { 
+    padding: 8px; 
+    border-radius: 6px; 
+    cursor: pointer; 
+    -webkit-app-region: no-drag;
+    transition: background 0.2s ease;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  
+  li:hover { 
+    background: rgba(255, 255, 255, 0.1); 
+  }
+
+  li::before {
+    content: '📱';
+    font-size: 16px;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  
+  #invertBtn { 
+    padding: 4px 8px; 
+    font-size: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  #invertBtn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  #invertBtn:active {
+    transform: scale(0.95);
+  }
+
+  .bottom-section {
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .settings-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    color: white;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+  }
+
+  .settings-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  /* Modal de atajos de teclado */
+  .shortcuts-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1001;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .shortcuts-modal.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .shortcuts-modal-content {
+    background: rgba(32, 32, 32, 0.95);
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    padding: 0;
+    width: 90vw;
+    max-width: 800px;
+    height: 90vh;
+    max-height: 700px;
+    color: white;
+    transform: scale(0.9);
+    transition: transform 0.3s ease;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .shortcuts-modal.show .shortcuts-modal-content {
+    transform: scale(1);
+  }
+
+  .shortcuts-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(255, 255, 255, 0.1);
+  }
+
+  .shortcuts-content::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .shortcuts-content::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+  }
+
+  .shortcuts-content::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 4px;
+  }
+
+  .shortcuts-content::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.4);
+  }
+
+  .shortcuts-note {
+    background: rgba(0, 120, 212, 0.2);
+    border: 1px solid rgba(0, 120, 212, 0.4);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .shortcuts-section {
+    margin-bottom: 25px;
+  }
+
+  .shortcuts-section h3 {
+    font-size: 16px;
+    font-weight: 600;
+    color: #0078d4;
+    margin: 0 0 15px 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .shortcut-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    gap: 15px;
+  }
+
+  .shortcut-item:last-child {
+    border-bottom: none;
+  }
+
+  .shortcut-keys {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffd700;
+    white-space: nowrap;
+    min-width: 120px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .shortcut-desc {
+    flex: 1;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.9);
+    line-height: 1.4;
+  }
+
+  /* Modal de configuración de app */
+  .app-config-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .app-config-modal.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .modal-content {
+    background: rgba(32, 32, 32, 0.95);
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    padding: 20px;
+    width: 350px;
+    color: white;
+    transform: scale(0.9);
+    transition: transform 0.3s ease;
+  }
+
+  .app-config-modal.show .modal-content {
+    transform: scale(1);
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .modal-close {
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 18px;
+    padding: 4px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+  }
+
+  .modal-close:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  .orientation-buttons {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .orientation-btn {
+    flex: 1;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .orientation-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .orientation-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .advanced-section {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-top: 20px;
+    margin-top: 20px;
+  }
+
+  .advanced-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 15px;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .resolution-inputs {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+  }
+
+  .input-group {
+    flex: 1;
+  }
+
+  .input-label {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+    margin-bottom: 5px;
+    display: block;
+  }
+
+  .resolution-input {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    font-size: 14px;
+    outline: none;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
+  }
+
+  .resolution-input:focus {
+    border-color: #0078d4;
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  .resolution-input::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .execute-btn {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #106ebe;
+    border-radius: 8px;
+    background: #0078d4;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 15px;
+    transition: all 0.2s ease;
+  }
+
+  .execute-btn:hover {
+    background: #106ebe;
+  }
+
+  .execute-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .save-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .checkbox-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+  }
+
+  .checkbox-option input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
+
+  .checkbox-option label {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.9);
+    cursor: pointer;
+  }
+
+  /* Scrollbar personalizado estilo Windows 11 */
+  #lists::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  #lists::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    margin: 2px;
+  }
+
+  #lists::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    border: 2px solid rgba(32, 32, 32, 0.95);
+    background-clip: content-box;
+  }
+
+  #lists::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+    background-clip: content-box;
+  }
+
+  #lists::-webkit-scrollbar-thumb:active {
+    background: rgba(255, 255, 255, 0.4);
+    background-clip: content-box;
+  }
+
+  /* Firefox scrollbar */
+  #lists {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) rgba(255, 255, 255, 0.05);
+  }
+
+  /* Animaciones */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  #window {
+    animation: fadeIn 0.3s ease-out;
+  }
+</style>
+</head>
+<body>
+<div id="window">
+  <div id="close">✖</div>
+  <div class="top-btns">
+    <button id="connectBtn">🔌 Conectar</button>
+    <button id="mirrorBtn">🪞 Mirror</button>
+    <button id="audioBtn">🔊 Audio</button>
+  </div>
+  <div id="status">Listo para conectar</div>
+  <div class="search-container">
+    <div class="search-icon">🔍</div>
+    <input id="search" placeholder="Buscar aplicaciones..." />
+  </div>
+  <div id="lists">
+    <div class="section-header">📊 Más usadas</div>
+    <ul id="frequentList"></ul>
+    <div class="section-header">📱 Todas las apps <button id="invertBtn">⇅</button></div>
+    <ul id="allList">
+      <!-- Apps de ejemplo -->
+      <li data-package="com.whatsapp">WhatsApp</li>
+      <li data-package="com.instagram.android">Instagram</li>
+      <li data-package="com.android.chrome">Chrome</li>
+      <li data-package="com.google.android.youtube">YouTube</li>
+      <li data-package="com.google.android.gm">Gmail</li>
+      <li data-package="com.google.android.apps.maps">Maps</li>
+      <li data-package="com.spotify.music">Spotify</li>
+      <li data-package="com.android.camera2">Cámara</li>
+      <li data-package="com.google.android.apps.photos">Fotos</li>
+      <li data-package="com.android.settings">Configuración</li>
+      <li data-package="com.android.contacts">Contactos</li>
+      <li data-package="com.android.dialer">Teléfono</li>
+      <li data-package="com.android.mms">Mensajes</li>
+      <li data-package="com.android.calculator2">Calculadora</li>
+      <li data-package="com.google.android.calendar">Calendario</li>
+      <li data-package="com.android.documentsui">Archivos</li>
+      <li data-package="com.netflix.mediaclient">Netflix</li>
+      <li data-package="com.facebook.katana">Facebook</li>
+      <li data-package="com.twitter.android">Twitter</li>
+      <li data-package="com.zhiliaoapp.musically">TikTok</li>
+      <li data-package="com.ubercab">Uber</li>
+      <li data-package="com.amazon.mShop.android.shopping">Amazon</li>
+      <li data-package="com.paypal.android.p2pmobile">PayPal</li>
+      <li data-package="com.discord">Discord</li>
+    </ul>
+  </div>
+  <div class="bottom-section">
+    <button class="settings-btn" id="settingsBtn">⚙️ Configuración</button>
+    <button class="settings-btn" id="shortcutsBtn">⌨️ Atajos</button>
+  </div>
+</div>
+
+<!-- Modal de configuración de app -->
+<div class="app-config-modal" id="appConfigModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <span id="appConfigTitle">Configurar App</span>
+      <div class="modal-close" id="modalClose">✖</div>
+    </div>
+    
+    <div class="orientation-buttons">
+      <button class="orientation-btn" id="horizontalBtn">
+        📱 Horizontal
+      </button>
+      <button class="orientation-btn" id="verticalBtn">
+        📱 Vertical
+      </button>
+    </div>
+
+    <div class="advanced-section">
+      <div class="advanced-title">⚙️ Avanzado</div>
+      
+      <div class="resolution-inputs">
+        <div class="input-group">
+          <label class="input-label">Ancho (px)</label>
+          <input type="number" class="resolution-input" id="widthInput" placeholder="1920">
+        </div>
+        <div class="input-group">
+          <label class="input-label">Alto (px)</label>
+          <input type="number" class="resolution-input" id="heightInput" placeholder="1080">
+        </div>
+        <div class="input-group">
+          <label class="input-label">Densidad</label>
+          <input type="number" class="resolution-input" id="densityInput" placeholder="200">
+        </div>
+      </div>
+
+      <button class="execute-btn" id="executeBtn" style="display: none;">
+        🚀 Ejecutar Aplicación
+      </button>
+
+      <div class="save-options">
+        <div class="checkbox-option">
+          <input type="checkbox" id="saveForThisApp">
+          <label for="saveForThisApp">Guardar configuración para esta app</label>
+        </div>
+        <div class="checkbox-option">
+          <input type="checkbox" id="saveForAllApps">
+          <label for="saveForAllApps">Guardar para todas las apps</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de atajos de teclado -->
+<div class="shortcuts-modal" id="shortcutsModal">
+  <div class="shortcuts-modal-content">
+    <div class="modal-header">
+      <span>⌨️ Atajos de Teclado SCRCPY</span>
+      <div class="modal-close" id="shortcutsModalClose">✖</div>
+    </div>
+    
+    <div class="shortcuts-content">
+      <div class="shortcuts-note">
+        <strong>Nota:</strong> "Alt Izq" es la tecla modificadora principal para todos los atajos
+      </div>
+      
+      <div class="shortcuts-section">
+        <h3>🖥️ Pantalla y Ventana</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + M</span>
+          <span class="shortcut-desc">Botón MENÚ (desbloquear pantalla)</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>🔊 Volumen y Energía</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + ↑</span>
+          <span class="shortcut-desc">Subir volumen</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + ↓</span>
+          <span class="shortcut-desc">Bajar volumen</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + P</span>
+          <span class="shortcut-desc">Botón de encendido</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + O</span>
+          <span class="shortcut-desc">Apagar pantalla del dispositivo</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + O</span>
+          <span class="shortcut-desc">Encender pantalla del dispositivo</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>🔔 Notificaciones y Paneles</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + N</span>
+          <span class="shortcut-desc">Expandir panel de notificaciones</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + N + N</span>
+          <span class="shortcut-desc">Expandir panel de configuración</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + N</span>
+          <span class="shortcut-desc">Cerrar paneles</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>📋 Portapapeles y Texto</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + C</span>
+          <span class="shortcut-desc">Copiar al portapapeles</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + X</span>
+          <span class="shortcut-desc">Cortar al portapapeles</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + V</span>
+          <span class="shortcut-desc">Sincronizar portapapeles y pegar</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + V</span>
+          <span class="shortcut-desc">Inyectar texto del portapapeles</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>🎮 Controles Avanzados</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Z</span>
+          <span class="shortcut-desc">Pausar/reanudar pantalla</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + Z</span>
+          <span class="shortcut-desc">Reanudar pantalla</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + R</span>
+          <span class="shortcut-desc">Reiniciar captura de vídeo</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + I</span>
+          <span class="shortcut-desc">Mostrar/ocultar contador FPS</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>🖱️ Gestos con Ratón</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Ctrl + clic y arrastrar</span>
+          <span class="shortcut-desc">Pellizcar para zoom/rotar</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Shift + clic y arrastrar</span>
+          <span class="shortcut-desc">Inclinar verticalmente</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Ctrl + Shift + clic y arrastrar</span>
+          <span class="shortcut-desc">Inclinar horizontalmente</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>📁 Archivos</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Arrastrar archivo APK</span>
+          <span class="shortcut-desc">Instalar APK en el dispositivo</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Arrastrar otro archivo</span>
+          <span class="shortcut-desc">Enviar archivo al dispositivo</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-note">
+        <strong>Nota:</strong> Todos los atajos Ctrl+tecla se envían directamente al dispositivo y son manejados por la aplicación activa.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  const closeBtn = document.getElementById('close');
+  const mirrorBtn = document.getElementById('mirrorBtn');
+  const audioBtn = document.getElementById('audioBtn');
+  const connectBtn = document.getElementById('connectBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const status = document.getElementById('status');
+  const search = document.getElementById('search');
+  const frequentList = document.getElementById('frequentList');
+  const allList = document.getElementById('allList');
+  const invertBtn = document.getElementById('invertBtn');
+
+  // Modal elements
+  const appConfigModal = document.getElementById('appConfigModal');
+  const modalClose = document.getElementById('modalClose');
+  const appConfigTitle = document.getElementById('appConfigTitle');
+  const horizontalBtn = document.getElementById('horizontalBtn');
+  const verticalBtn = document.getElementById('verticalBtn');
+  const widthInput = document.getElementById('widthInput');
+  const heightInput = document.getElementById('heightInput');
+  const densityInput = document.getElementById('densityInput');
+  const executeBtn = document.getElementById('executeBtn');
+  const saveForThisApp = document.getElementById('saveForThisApp');
+  const saveForAllApps = document.getElementById('saveForAllApps');
+
+  // Shortcuts modal elements
+  const shortcutsModal = document.getElementById('shortcutsModal');
+  const shortcutsBtn = document.getElementById('shortcutsBtn');
+  const shortcutsModalClose = document.getElementById('shortcutsModalClose');
+
+  let currentAppPackage = '';
+  let allPackages = [];
+  let ascending = true;
+
+  // Event listeners principales
+  if (typeof launcher !== 'undefined') {
+    closeBtn.addEventListener('click', () => launcher.close());
+    mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
+    audioBtn.addEventListener('click', () => launcher.activateAudio());
+  }
+
+  settingsBtn.addEventListener('click', () => {
+    console.log('Abrir configuración global');
+  });
+
+  // Event listener para el botón de atajos
+  shortcutsBtn.addEventListener('click', () => {
+    shortcutsModal.classList.add('show');
+  });
+
+  // Event listeners para cerrar el modal de atajos
+  shortcutsModalClose.addEventListener('click', () => {
+    shortcutsModal.classList.remove('show');
+  });
+
+  shortcutsModal.addEventListener('click', (e) => {
+    if (e.target === shortcutsModal) {
+      shortcutsModal.classList.remove('show');
+    }
+  });
+
+  // Cerrar modal de atajos con Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (shortcutsModal.classList.contains('show')) {
+        shortcutsModal.classList.remove('show');
+      } else if (appConfigModal.classList.contains('show')) {
+        appConfigModal.classList.remove('show');
+      }
+    }
+  });
+
+  // Funciones de localStorage
+  function loadCounts() {
+    try {
+      return JSON.parse(localStorage.getItem('appCounts') || '{}');
+    } catch {
+      return {};
+    }
+  }
+  
+  function saveCounts(c) {
+    localStorage.setItem('appCounts', JSON.stringify(c));
+  }
+
+  // Función para crear elementos de app
+  function createItem(pkg, name) {
+    const li = document.createElement('li');
+    li.textContent = name || pkg;
+    li.className = 'app-item';
+    li.setAttribute('data-package', pkg);
+    li.addEventListener('click', () => openAppConfig(pkg, name || pkg));
+    return li;
+  }
+
+  // Función para abrir configuración de app
+  function openAppConfig(packageName, appName) {
+    currentAppPackage = packageName;
+    appConfigTitle.textContent = `Configurar ${appName}`;
+    appConfigModal.classList.add('show');
+    
+    // Reset form
+    widthInput.value = '';
+    heightInput.value = '';
+    densityInput.value = '';
+    executeBtn.style.display = 'none';
+    horizontalBtn.disabled = false;
+    verticalBtn.disabled = false;
+    saveForThisApp.checked = false;
+    saveForAllApps.checked = false;
+  }
+
+  // Event listeners del modal
+  modalClose.addEventListener('click', () => {
+    appConfigModal.classList.remove('show');
+  });
+
+  appConfigModal.addEventListener('click', (e) => {
+    if (e.target === appConfigModal) {
+      appConfigModal.classList.remove('show');
+    }
+  });
+
+  horizontalBtn.addEventListener('click', () => {
+    launchApp(currentAppPackage, { orientation: 'horizontal' });
+    appConfigModal.classList.remove('show');
+  });
+
+  verticalBtn.addEventListener('click', () => {
+    launchApp(currentAppPackage, { orientation: 'vertical' });
+    appConfigModal.classList.remove('show');
+  });
+
+  executeBtn.addEventListener('click', () => {
+    const config = {
+      width: parseInt(widthInput.value) || null,
+      height: parseInt(heightInput.value) || null,
+      density: parseInt(densityInput.value) || null,
+      saveForThis: saveForThisApp.checked,
+      saveForAll: saveForAllApps.checked
+    };
+    launchApp(currentAppPackage, config);
+    appConfigModal.classList.remove('show');
+  });
+
+  // Monitor changes in resolution inputs
+  [widthInput, heightInput].forEach(input => {
+    input.addEventListener('input', () => {
+      const hasCustomResolution = widthInput.value || heightInput.value;
+      horizontalBtn.disabled = hasCustomResolution;
+      verticalBtn.disabled = hasCustomResolution;
+      executeBtn.style.display = hasCustomResolution ? 'block' : 'none';
+    });
+  });
+
+  // Prevent both checkboxes from being selected
+  saveForThisApp.addEventListener('change', () => {
+    if (saveForThisApp.checked) {
+      saveForAllApps.checked = false;
+    }
+  });
+
+  saveForAllApps.addEventListener('change', () => {
+    if (saveForAllApps.checked) {
+      saveForThisApp.checked = false;
+    }
+  });
+
+  // Función para lanzar app
+  function launchApp(packageName, config = {}) {
+    console.log('Launching app:', packageName, 'with config:', config);
+    
+    // Incrementar contador de uso
+    const counts = loadCounts();
+    counts[packageName] = (counts[packageName] || 0) + 1;
+    saveCounts(counts);
+    renderLists(allPackages);
+
+    // Aquí iría la lógica real de lanzamiento
+    if (typeof launcher !== 'undefined') {
+      launcher.launchApp(packageName, {
+        device: '',
+        resolution: config.width && config.height ? `${config.width}x${config.height}` : '1920x1080',
+        density: config.density || 200
+      });
+    }
+
+    status.textContent = `Abriendo ${packageName}...`;
+  }
+
+  // Función para renderizar listas
+  function renderLists(pkgs) {
+    const counts = loadCounts();
+    
+    // Apps frecuentes
+    const frequent = pkgs.filter(p => counts[p.package || p]).sort((a,b) => {
+      const packageA = a.package || a;
+      const packageB = b.package || b;
+      return counts[packageB] - counts[packageA];
+    }).slice(0, 5);
+    
+    frequentList.innerHTML = '';
+    frequent.forEach(app => {
+      const pkg = app.package || app;
+      const name = app.name || app;
+      frequentList.appendChild(createItem(pkg, name));
+    });
+    
+    // Todas las apps
+    let sorted = [...pkgs].sort((a, b) => {
+      const nameA = (a.name || a).toLowerCase();
+      const nameB = (b.name || b).toLowerCase();
+      return ascending ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+    });
+    
+    // Solo actualizar si no son las apps de ejemplo
+    if (pkgs.length > 0 && typeof pkgs[0] === 'object') {
+      allList.innerHTML = '';
+      sorted.forEach(app => {
+        allList.appendChild(createItem(app.package, app.name));
+      });
+    }
+  }
+
+  // Event listeners para búsqueda e inversión
+  invertBtn.addEventListener('click', () => {
+    ascending = !ascending;
+    renderLists(allPackages);
+  });
+
+  search.addEventListener('input', () => {
+    const term = search.value.toLowerCase();
+    const items = allList.querySelectorAll('li');
+    items.forEach(item => {
+      const text = item.textContent.toLowerCase();
+      item.style.display = text.includes(term) ? 'flex' : 'none';
+    });
+  });
+
+  connectBtn.addEventListener('click', async () => {
+    status.textContent = 'Conectando...';
+    
+    if (typeof launcher !== 'undefined') {
+      const out = await launcher.connect();
+      status.textContent = out.trim();
+      allPackages = await launcher.listPackages();
+      renderLists(allPackages);
+    } else {
+      // Modo demo
+      status.textContent = 'Conectado (modo demo)';
+      const demoApps = Array.from(allList.querySelectorAll('li')).map(li => ({
+        package: li.getAttribute('data-package'),
+        name: li.textContent
+      }));
+      allPackages = demoApps;
+      renderLists(allPackages);
+    }
+  });
+
+  // Inicialización con apps de ejemplo
+  const exampleApps = Array.from(allList.querySelectorAll('li')).map(li => ({
+    package: li.getAttribute('data-package'),
+    name: li.textContent
+  }));
+  allPackages = exampleApps;
+});
+</script>
+</body>
+</html> Izq + F</span>
+          <span class="shortcut-desc">Alternar pantalla completa</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + G</span>
+          <span class="shortcut-desc">Redimensionar ventana 1:1 (píxel perfecto)</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + W</span>
+          <span class="shortcut-desc">Remover bordes negros</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Doble clic izq.</span>
+          <span class="shortcut-desc">Remover bordes negros</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>🔄 Rotación y Orientación</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + ←</span>
+          <span class="shortcut-desc">Rotar pantalla a la izquierda</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + →</span>
+          <span class="shortcut-desc">Rotar pantalla a la derecha</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + R</span>
+          <span class="shortcut-desc">Rotar pantalla del dispositivo</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + ←/→</span>
+          <span class="shortcut-desc">Voltear pantalla horizontalmente</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Shift + ↑/↓</span>
+          <span class="shortcut-desc">Voltear pantalla verticalmente</span>
+        </div>
+      </div>
+
+      <div class="shortcuts-section">
+        <h3>📱 Controles del Dispositivo</h3>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + H</span>
+          <span class="shortcut-desc">Botón INICIO</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Clic central</span>
+          <span class="shortcut-desc">Botón INICIO</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + B</span>
+          <span class="shortcut-desc">Botón ATRÁS</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + Retroceso</span>
+          <span class="shortcut-desc">Botón ATRÁS</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Clic derecho</span>
+          <span class="shortcut-desc">Botón ATRÁS (o encender pantalla)</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt Izq + S</span>
+          <span class="shortcut-desc">Botón APLICACIONES RECIENTES</span>
+        </div>
+        <div class="shortcut-item">
+          <span class="shortcut-keys">Alt
