@@ -3,6 +3,9 @@ const path = require('path');
 const { exec } = require('child_process');
 const fs = require('fs');
 
+const WINDOW_WIDTH = 432;
+const WINDOW_HEIGHT = 648;
+
 let mainWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
@@ -12,8 +15,8 @@ let PREF_PATH;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 400,
-    height: 600,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
     frame: false,
     resizable: false,
     transparent: true,
