@@ -3,6 +3,9 @@ const path = require('path');
 const { exec } = require('child_process');
 const fs = require('fs');
 
+const WINDOW_WIDTH = 432;
+const WINDOW_HEIGHT = 648;
+
 let mainWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
@@ -10,25 +13,25 @@ const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : '
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
 
-// Electron no puede ejecutarse como root en Linux sin el flag --no-sandbox.
-// Si la aplicación se ejecuta con privilegios elevados en un entorno
-// Linux, añadimos dicho flag para evitar que el proceso termine de
-// inmediato sin mostrar la ventana.
-if (process.platform !== 'win32' && process.getuid && process.getuid() === 0) {
-  app.commandLine.appendSwitch('no-sandbox');
-}
-
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 400,
-    height: 600,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
     frame: false,
     resizable: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false
     }
+  });
+  mainWindow.once('ready-to-show', () => {
+    const [x, y] = mainWindow.getPosition();
+    mainWindow.setPosition(x - 7, y - 7);
+    mainWindow.show();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
