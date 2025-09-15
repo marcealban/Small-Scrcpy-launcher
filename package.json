@@ -4,7 +4,7 @@
   "description": "Electron launcher for scrcpy",
   "main": "main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "electron . --no-sandbox",
     "test": "echo \"No tests\"",
     "build": "electron-builder -w portable"
   },
