@@ -8,6 +8,7 @@ let currentDevice = '';
 const base = path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
+let PREF_PATH;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -24,15 +25,17 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-const PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
-
 function readPrefs() {
+  if (!PREF_PATH) return {};
   try {
     return JSON.parse(fs.readFileSync(PREF_PATH, 'utf8'));
   } catch {
@@ -41,6 +44,7 @@ function readPrefs() {
 }
 
 function writePrefs(prefs) {
+  if (!PREF_PATH) return;
   fs.writeFileSync(PREF_PATH, JSON.stringify(prefs, null, 2));
 }
 
