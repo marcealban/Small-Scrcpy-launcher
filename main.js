@@ -5,6 +5,9 @@ const fs = require('fs');
 
 let mainWindow;
 let currentDevice = '';
+const base = path.dirname(process.execPath);
+const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
+const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -18,7 +21,7 @@ function createWindow() {
       nodeIntegration: false
     }
   });
-  mainWindow.loadFile('index.html');
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
 app.whenReady().then(createWindow);
@@ -43,9 +46,8 @@ function writePrefs(prefs) {
 
 function run(command) {
   return new Promise(resolve => {
-    exec(command, { cwd: process.cwd(), windowsHide: true }, (error, stdout, stderr) => {
-      if (error) return resolve(stderr || error.message);
-      resolve(stdout);
+    exec(command, { cwd: base, windowsHide: true }, (error, stdout, stderr) => {
+      resolve(error ? (stderr || error.message) : stdout);
     });
   });
 }
@@ -55,7 +57,7 @@ ipcMain.handle('close', () => {
 });
 
 ipcMain.handle('connect', async () => {
-  const output = await run('adb devices');
+  const output = await run(`${adb} devices`);
   const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
   const devices = lines.filter(l => l.endsWith('device')).map(l => l.split('\t')[0]);
   if (devices.length === 1) currentDevice = devices[0];
@@ -63,11 +65,11 @@ ipcMain.handle('connect', async () => {
 });
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
-  return await run(`adb connect ${ip}:${port}`);
+  return await run(`${adb} connect ${ip}:${port}`);
 });
 
 ipcMain.handle('list-packages', async () => {
-  const cmd = `adb shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
+  const cmd = `${adb} shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
   const out = await run(cmd);
   return out.split('\n').map(l => l.trim()).filter(l => /^[\w\.]+$/.test(l)).map(pkg => ({ package: pkg, name: pkg }));
 });
@@ -105,7 +107,7 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const resolution = width && height ? `${width}x${height}` : undefined;
   const device = currentDevice;
 
-  let cmd = `scrcpy --no-audio --stay-awake`;
+  let cmd = `${scrcpy} --no-audio --stay-awake`;
   if (device) cmd += ` -s ${device}`;
   if (resolution) cmd += ` --new-display=${resolution}/${density}`;
   cmd += ` --start-app=${pkg}`;
@@ -126,13 +128,13 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 });
 
 ipcMain.handle('mirror-screen', () => {
-  let cmd = 'scrcpy --no-audio --video-bit-rate=5M --stay-awake';
+  let cmd = `${scrcpy} --no-audio --video-bit-rate=5M --stay-awake`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
 });
 
 ipcMain.handle('activate-audio', () => {
-  let cmd = 'scrcpy --no-video --no-control --stay-awake';
+  let cmd = `${scrcpy} --no-video --no-control --stay-awake`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
 });
