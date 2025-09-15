@@ -5,7 +5,7 @@ const fs = require('fs');
 
 let mainWindow;
 let currentDevice = '';
-const base = path.dirname(process.execPath);
+const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
@@ -81,7 +81,9 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
 });
 
 ipcMain.handle('list-packages', async () => {
-  const cmd = `${adb} shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
+  const cmd =
+    `${adb} shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | ` +
+    `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
   const out = await run(cmd);
   return out.split('\n').map(l => l.trim()).filter(l => /^[\w\.]+$/.test(l)).map(pkg => ({ package: pkg, name: pkg }));
 });
