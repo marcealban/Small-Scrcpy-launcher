@@ -1085,7 +1085,11 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
-  const hideContextMenu = () => { contextMenu.style.display = 'none'; };
+  const hideContextMenu = () => {
+    contextMenu.style.display = 'none';
+    delete contextMenu.dataset.pkg;
+    delete contextMenu.dataset.name;
+  };
 
   // Event listeners principales
   if (typeof launcher !== 'undefined') {
@@ -1094,10 +1098,18 @@ window.addEventListener('DOMContentLoaded', () => {
     audioBtn.addEventListener('click', () => launcher.activateAudio());
   }
 
-  document.addEventListener('click', hideContextMenu);
+  document.addEventListener('click', (e) => {
+    if (contextMenu.style.display === 'flex' && !contextMenu.contains(e.target)) {
+      hideContextMenu();
+    }
+  });
 
   settingsBtn.addEventListener('click', () => {
-    console.log('Abrir configuración global');
+    if (typeof launcher !== 'undefined') {
+      launcher.openSettings();
+    } else {
+      console.log('Abrir configuración global');
+    }
   });
 
   // Event listener para el botón de atajos
@@ -1119,12 +1131,23 @@ window.addEventListener('DOMContentLoaded', () => {
   // Cerrar modal de atajos con Escape
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      let handled = false;
       if (shortcutsModal.classList.contains('show')) {
         shortcutsModal.classList.remove('show');
+        handled = true;
       } else if (appConfigModal.classList.contains('show')) {
         appConfigModal.classList.remove('show');
+        handled = true;
       } else if (retryModal.classList.contains('show')) {
         retryModal.classList.remove('show');
+        handled = true;
+      }
+      if (contextMenu.style.display === 'flex') {
+        hideContextMenu();
+        handled = true;
+      }
+      if (handled) {
+        e.preventDefault();
       }
     }
   });
