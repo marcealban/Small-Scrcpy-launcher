@@ -114,9 +114,9 @@
     background: #106ebe;
   }
   
-  #status { 
+  #status {
     margin: 0;
-    font-size: 12px; 
+    font-size: 12px;
     opacity: 0.8;
     padding: 6px 8px;
     background: rgba(255, 255, 255, 0.05);
@@ -124,6 +124,38 @@
     border: 1px solid rgba(255, 255, 255, 0.1);
     min-height: 16px;
     flex-shrink: 0;
+  }
+
+  .wifi-section {
+    display: flex;
+    gap: 6px;
+    margin: 6px 0;
+  }
+
+  .wifi-section input {
+    flex: 1;
+    padding: 4px 6px;
+    font-size: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  .wifi-section button {
+    padding: 6px 8px;
+    font-size: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    color: #fff;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .wifi-section button:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
   }
   
   #search { 
@@ -279,6 +311,71 @@
   }
 
   .settings-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .context-menu {
+    position: fixed;
+    background: rgba(32, 32, 32, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    display: none;
+    flex-direction: column;
+    z-index: 1000;
+  }
+
+  .context-menu div {
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .context-menu div:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .retry-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .retry-modal.show {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .retry-box {
+    background: rgba(32, 32, 32, 0.95);
+    border-radius: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    padding: 20px;
+    color: white;
+    text-align: center;
+  }
+
+  .retry-box button {
+    margin-top: 10px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .retry-box button:hover {
     background: rgba(255, 255, 255, 0.2);
     border-color: rgba(255, 255, 255, 0.3);
   }
@@ -662,6 +759,11 @@
     <button id="audioBtn">🔊 Audio</button>
   </div>
   <div id="status">Listo para conectar</div>
+  <div class="wifi-section">
+    <input id="ipInput" placeholder="IP" />
+    <input id="portInput" placeholder="Puerto" />
+    <button id="wifiBtn">Conectar por wifi</button>
+  </div>
   <div class="search-container">
     <div class="search-icon">🔍</div>
     <input id="search" placeholder="Buscar aplicaciones..." />
@@ -670,38 +772,19 @@
     <div class="section-header">📊 Más usadas</div>
     <ul id="frequentList"></ul>
     <div class="section-header">📱 Todas las apps <button id="invertBtn">⇅</button></div>
-    <ul id="allList">
-      <!-- Apps de ejemplo -->
-      <li data-package="com.whatsapp">WhatsApp</li>
-      <li data-package="com.instagram.android">Instagram</li>
-      <li data-package="com.android.chrome">Chrome</li>
-      <li data-package="com.google.android.youtube">YouTube</li>
-      <li data-package="com.google.android.gm">Gmail</li>
-      <li data-package="com.google.android.apps.maps">Maps</li>
-      <li data-package="com.spotify.music">Spotify</li>
-      <li data-package="com.android.camera2">Cámara</li>
-      <li data-package="com.google.android.apps.photos">Fotos</li>
-      <li data-package="com.android.settings">Configuración</li>
-      <li data-package="com.android.contacts">Contactos</li>
-      <li data-package="com.android.dialer">Teléfono</li>
-      <li data-package="com.android.mms">Mensajes</li>
-      <li data-package="com.android.calculator2">Calculadora</li>
-      <li data-package="com.google.android.calendar">Calendario</li>
-      <li data-package="com.android.documentsui">Archivos</li>
-      <li data-package="com.netflix.mediaclient">Netflix</li>
-      <li data-package="com.facebook.katana">Facebook</li>
-      <li data-package="com.twitter.android">Twitter</li>
-      <li data-package="com.zhiliaoapp.musically">TikTok</li>
-      <li data-package="com.ubercab">Uber</li>
-      <li data-package="com.amazon.mShop.android.shopping">Amazon</li>
-      <li data-package="com.paypal.android.p2pmobile">PayPal</li>
-      <li data-package="com.discord">Discord</li>
-    </ul>
+    <ul id="allList"></ul>
   </div>
   <div class="bottom-section">
     <button class="settings-btn" id="settingsBtn">⚙️ Configuración</button>
     <button class="settings-btn" id="shortcutsBtn">⌨️ Atajos</button>
   </div>
+</div>
+
+<div id="contextMenu" class="context-menu">
+  <div data-action="vertical">📱 Iniciar vertical</div>
+  <div data-action="horizontal">📱 Iniciar horizontal</div>
+  <div data-action="edit">✏️ Editar preferencias</div>
+  <div data-action="reset">♻️ Resetear preferencias</div>
 </div>
 
 <!-- Modal de configuración de app -->
@@ -893,6 +976,13 @@
   </div>
 </div>
 
+<div class="retry-modal" id="retryModal">
+  <div class="retry-box">
+    <p>No se detectó ningún dispositivo</p>
+    <button id="retryBtn">Reintentar</button>
+  </div>
+</div>
+
 <script>
 window.addEventListener('DOMContentLoaded', () => {
   const closeBtn = document.getElementById('close');
@@ -905,6 +995,12 @@ window.addEventListener('DOMContentLoaded', () => {
   const frequentList = document.getElementById('frequentList');
   const allList = document.getElementById('allList');
   const invertBtn = document.getElementById('invertBtn');
+  const wifiBtn = document.getElementById('wifiBtn');
+  const ipInput = document.getElementById('ipInput');
+  const portInput = document.getElementById('portInput');
+  const contextMenu = document.getElementById('contextMenu');
+  const retryModal = document.getElementById('retryModal');
+  const retryBtn = document.getElementById('retryBtn');
 
   // Modal elements
   const appConfigModal = document.getElementById('appConfigModal');
@@ -927,6 +1023,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
+  const hideContextMenu = () => { contextMenu.style.display = 'none'; };
 
   // Event listeners principales
   if (typeof launcher !== 'undefined') {
@@ -934,6 +1031,8 @@ window.addEventListener('DOMContentLoaded', () => {
     mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
     audioBtn.addEventListener('click', () => launcher.activateAudio());
   }
+
+  document.addEventListener('click', hideContextMenu);
 
   settingsBtn.addEventListener('click', () => {
     console.log('Abrir configuración global');
@@ -985,21 +1084,35 @@ window.addEventListener('DOMContentLoaded', () => {
     li.textContent = name || pkg;
     li.className = 'app-item';
     li.setAttribute('data-package', pkg);
-    li.addEventListener('click', () => openAppConfig(pkg, name || pkg));
+    li.addEventListener('click', async () => {
+      if (typeof launcher !== 'undefined') {
+        const pref = await launcher.getPreferences(pkg);
+        if (pref) {
+          launchApp(pkg, pref);
+        } else {
+          openAppConfig(pkg, name || pkg);
+        }
+      } else {
+        openAppConfig(pkg, name || pkg);
+      }
+    });
+    li.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      showContextMenu(pkg, name || pkg, e.clientX, e.clientY);
+    });
     return li;
   }
 
   // Función para abrir configuración de app
-  function openAppConfig(packageName, appName) {
+  function openAppConfig(packageName, appName, pref = {}) {
     currentAppPackage = packageName;
     appConfigTitle.textContent = `Configurar ${appName}`;
     appConfigModal.classList.add('show');
-    
-    // Reset form
-    widthInput.value = '';
-    heightInput.value = '';
-    densityInput.value = '';
-    executeBtn.style.display = 'none';
+
+    widthInput.value = pref.width || '';
+    heightInput.value = pref.height || '';
+    densityInput.value = pref.density || '';
+    executeBtn.style.display = 'block';
     horizontalBtn.disabled = false;
     verticalBtn.disabled = false;
     saveForThisApp.checked = false;
@@ -1017,13 +1130,53 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  function showContextMenu(pkg, name, x, y) {
+    contextMenu.style.display = 'flex';
+    contextMenu.style.top = `${y}px`;
+    contextMenu.style.left = `${x}px`;
+    contextMenu.dataset.pkg = pkg;
+    contextMenu.dataset.name = name;
+  }
+
+  contextMenu.addEventListener('click', async (e) => {
+    const action = e.target.getAttribute('data-action');
+    const pkg = contextMenu.dataset.pkg;
+    const name = contextMenu.dataset.name;
+    if (!action || !pkg) return;
+    if (action === 'vertical') {
+      launchApp(pkg, { orientation: 'vertical' });
+    } else if (action === 'horizontal') {
+      launchApp(pkg, { orientation: 'horizontal' });
+    } else if (action === 'edit') {
+      const pref = typeof launcher !== 'undefined' ? await launcher.getPreferences(pkg) : {};
+      openAppConfig(pkg, name, pref || {});
+    } else if (action === 'reset') {
+      if (typeof launcher !== 'undefined') {
+        await launcher.resetPreferences(pkg);
+      }
+    }
+    hideContextMenu();
+  });
+
   horizontalBtn.addEventListener('click', () => {
-    launchApp(currentAppPackage, { orientation: 'horizontal' });
+    const config = {
+      orientation: 'horizontal',
+      density: parseInt(densityInput.value) || undefined,
+      saveForThis: saveForThisApp.checked,
+      saveForAll: saveForAllApps.checked
+    };
+    launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
   });
 
   verticalBtn.addEventListener('click', () => {
-    launchApp(currentAppPackage, { orientation: 'vertical' });
+    const config = {
+      orientation: 'vertical',
+      density: parseInt(densityInput.value) || undefined,
+      saveForThis: saveForThisApp.checked,
+      saveForAll: saveForAllApps.checked
+    };
+    launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
   });
 
@@ -1064,21 +1217,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Función para lanzar app
   function launchApp(packageName, config = {}) {
-    console.log('Launching app:', packageName, 'with config:', config);
-    
-    // Incrementar contador de uso
+    console.log('Launching app:', packageName, config);
+
     const counts = loadCounts();
     counts[packageName] = (counts[packageName] || 0) + 1;
     saveCounts(counts);
     renderLists(allPackages);
 
-    // Aquí iría la lógica real de lanzamiento
     if (typeof launcher !== 'undefined') {
-      launcher.launchApp(packageName, {
-        device: '',
-        resolution: config.width && config.height ? `${config.width}x${config.height}` : '1920x1080',
-        density: config.density || 200
-      });
+      launcher.launchApp(packageName, config);
     }
 
     status.textContent = `Abriendo ${packageName}...`;
@@ -1109,13 +1256,10 @@ window.addEventListener('DOMContentLoaded', () => {
       return ascending ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
     });
     
-    // Solo actualizar si no son las apps de ejemplo
-    if (pkgs.length > 0 && typeof pkgs[0] === 'object') {
-      allList.innerHTML = '';
-      sorted.forEach(app => {
-        allList.appendChild(createItem(app.package, app.name));
-      });
-    }
+    allList.innerHTML = '';
+    sorted.forEach(app => {
+      allList.appendChild(createItem(app.package, app.name));
+    });
   }
 
   // Event listeners para búsqueda e inversión
@@ -1133,12 +1277,17 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  connectBtn.addEventListener('click', async () => {
+  async function performConnect() {
     status.textContent = 'Conectando...';
-    
+
     if (typeof launcher !== 'undefined') {
       const out = await launcher.connect();
       status.textContent = out.trim();
+      const lines = out.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        retryModal.classList.add('show');
+        return;
+      }
       allPackages = await launcher.listPackages();
       renderLists(allPackages);
     } else {
@@ -1151,83 +1300,30 @@ window.addEventListener('DOMContentLoaded', () => {
       allPackages = demoApps;
       renderLists(allPackages);
     }
+  }
+
+  connectBtn.addEventListener('click', performConnect);
+
+  retryBtn.addEventListener('click', () => {
+    retryModal.classList.remove('show');
+    performConnect();
+  });
+
+  wifiBtn.addEventListener('click', async () => {
+    if (typeof launcher === 'undefined') return;
+    status.textContent = 'Conectando por wifi...';
+    const out = await launcher.connectWifi(ipInput.value, portInput.value);
+    if (out.trim().startsWith(`connected to ${ipInput.value}:${portInput.value}`)) {
+      await performConnect();
+    } else {
+      alert(out.trim());
+      status.textContent = out.trim();
+    }
   });
 
   // Inicialización con apps de ejemplo
-  const exampleApps = Array.from(allList.querySelectorAll('li')).map(li => ({
-    package: li.getAttribute('data-package'),
-    name: li.textContent
-  }));
-  allPackages = exampleApps;
+  allPackages = [];
 });
 </script>
 </body>
-</html> Izq + F</span>
-          <span class="shortcut-desc">Alternar pantalla completa</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + G</span>
-          <span class="shortcut-desc">Redimensionar ventana 1:1 (píxel perfecto)</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + W</span>
-          <span class="shortcut-desc">Remover bordes negros</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Doble clic izq.</span>
-          <span class="shortcut-desc">Remover bordes negros</span>
-        </div>
-      </div>
-
-      <div class="shortcuts-section">
-        <h3>🔄 Rotación y Orientación</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + ←</span>
-          <span class="shortcut-desc">Rotar pantalla a la izquierda</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + →</span>
-          <span class="shortcut-desc">Rotar pantalla a la derecha</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + R</span>
-          <span class="shortcut-desc">Rotar pantalla del dispositivo</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + ←/→</span>
-          <span class="shortcut-desc">Voltear pantalla horizontalmente</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + ↑/↓</span>
-          <span class="shortcut-desc">Voltear pantalla verticalmente</span>
-        </div>
-      </div>
-
-      <div class="shortcuts-section">
-        <h3>📱 Controles del Dispositivo</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + H</span>
-          <span class="shortcut-desc">Botón INICIO</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Clic central</span>
-          <span class="shortcut-desc">Botón INICIO</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + B</span>
-          <span class="shortcut-desc">Botón ATRÁS</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Retroceso</span>
-          <span class="shortcut-desc">Botón ATRÁS</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Clic derecho</span>
-          <span class="shortcut-desc">Botón ATRÁS (o encender pantalla)</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + S</span>
-          <span class="shortcut-desc">Botón APLICACIONES RECIENTES</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt
+</html>
