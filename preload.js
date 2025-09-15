@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld('launcher', {
   getPreferences: (pkg) => ipcRenderer.invoke('get-preferences', pkg),
   resetPreferences: (pkg) => ipcRenderer.invoke('reset-preferences', pkg),
   mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
-  activateAudio: () => ipcRenderer.invoke('activate-audio')
+  activateAudio: () => ipcRenderer.invoke('activate-audio'),
+  openSettings: () => ipcRenderer.invoke('open-settings'),
+  getGlobalSettings: () => ipcRenderer.invoke('get-global-settings'),
+  updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings)
 });
