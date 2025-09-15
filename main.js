@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { exec } = require('child_process');
+const { exec, execSync, spawn } = require('child_process');
 const fs = require('fs');
 
 let mainWindow;
@@ -9,6 +9,36 @@ const base = path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
+
+// En Windows verificamos si la aplicación se está ejecutando con
+// privilegios de administrador. Si no es así, relanzamos el ejecutable
+// solicitando elevación y cerramos el proceso actual.
+if (process.platform === 'win32') {
+  let isAdmin = false;
+  try {
+    const out = execSync('powershell -Command "(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)"', { stdio: 'pipe' })
+      .toString()
+      .trim()
+      .toLowerCase();
+    isAdmin = out === 'true';
+  } catch {}
+
+  if (!isAdmin) {
+    spawn('powershell', [
+      '-Command',
+      `Start-Process -FilePath \"${process.execPath}\" -WorkingDirectory \"${base}\" -Verb RunAs`
+    ], { detached: true });
+    app.quit();
+  }
+}
+
+// Electron no puede ejecutarse como root en Linux sin el flag --no-sandbox.
+// Si la aplicación se ejecuta con privilegios elevados en un entorno
+// Linux, añadimos dicho flag para evitar que el proceso termine de
+// inmediato sin mostrar la ventana.
+if (process.platform !== 'win32' && process.getuid && process.getuid() === 0) {
+  app.commandLine.appendSwitch('no-sandbox');
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
