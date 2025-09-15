@@ -16,11 +16,19 @@ function createWindow() {
     height: 600,
     frame: false,
     resizable: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false
     }
+  });
+  mainWindow.once('ready-to-show', () => {
+    const [x, y] = mainWindow.getPosition();
+    mainWindow.setPosition(x - 7, y - 7);
+    mainWindow.show();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
