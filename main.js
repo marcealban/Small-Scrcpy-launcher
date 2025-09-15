@@ -10,6 +10,14 @@ const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : '
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
 
+// Electron no puede ejecutarse como root en Linux sin el flag --no-sandbox.
+// Si la aplicación se ejecuta con privilegios elevados en un entorno
+// Linux, añadimos dicho flag para evitar que el proceso termine de
+// inmediato sin mostrar la ventana.
+if (process.platform !== 'win32' && process.getuid && process.getuid() === 0) {
+  app.commandLine.appendSwitch('no-sandbox');
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 400,
