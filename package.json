@@ -4,7 +4,7 @@
   "description": "Electron launcher for scrcpy",
   "main": "main.js",
   "scripts": {
-    "start": "electron . --no-sandbox",
+    "start": "electron .",
     "test": "echo \"No tests\"",
     "build": "electron-builder -w portable"
   },
@@ -12,8 +12,7 @@
     "appId": "com.scrcpy.launcher",
     "productName": "ScrcpyLauncher",
     "win": {
-      "target": "portable",
-      "requestedExecutionLevel": "requireAdministrator"
+      "target": "portable"
     }
   },
   "devDependencies": {
