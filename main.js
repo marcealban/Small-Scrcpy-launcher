@@ -7,11 +7,13 @@ const WINDOW_WIDTH = 432;
 const WINDOW_HEIGHT = 648;
 
 let mainWindow;
+let settingsWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
+const DEFAULT_GLOBAL_SETTINGS = { closeOnVdClose: true };
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -34,6 +36,55 @@ function createWindow() {
     mainWindow.show();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  mainWindow.on('closed', () => {
+    if (settingsWindow) {
+      settingsWindow.close();
+      settingsWindow = null;
+    }
+    mainWindow = null;
+  });
+}
+
+function createSettingsWindow() {
+  if (settingsWindow) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore();
+    settingsWindow.focus();
+    return settingsWindow;
+  }
+
+  settingsWindow = new BrowserWindow({
+    width: 360,
+    height: 220,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    parent: mainWindow || undefined,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  settingsWindow.setMenuBarVisibility(false);
+
+  settingsWindow.once('ready-to-show', () => {
+    const [x, y] = settingsWindow.getPosition();
+    settingsWindow.setPosition(x - 7, y - 7);
+    settingsWindow.show();
+  });
+
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+  });
+
+  settingsWindow.loadFile(path.join(__dirname, 'settings.html'));
+  return settingsWindow;
 }
 
 app.whenReady().then(() => {
@@ -57,6 +108,31 @@ function readPrefs() {
 function writePrefs(prefs) {
   if (!PREF_PATH) return;
   fs.writeFileSync(PREF_PATH, JSON.stringify(prefs, null, 2));
+}
+
+function sanitizeGlobalSettings(settings = {}) {
+  const sanitized = {};
+  if (typeof settings.closeOnVdClose === 'boolean') {
+    sanitized.closeOnVdClose = settings.closeOnVdClose;
+  }
+  return sanitized;
+}
+
+function extractGlobalSettings(prefs) {
+  return { ...DEFAULT_GLOBAL_SETTINGS, ...(prefs.__globalSettings || {}) };
+}
+
+function getGlobalSettings() {
+  const prefs = readPrefs();
+  return extractGlobalSettings(prefs);
+}
+
+function saveGlobalSettings(newSettings = {}) {
+  const prefs = readPrefs();
+  const merged = { ...extractGlobalSettings(prefs), ...sanitizeGlobalSettings(newSettings) };
+  prefs.__globalSettings = merged;
+  writePrefs(prefs);
+  return merged;
 }
 
 function run(command) {
@@ -93,6 +169,7 @@ ipcMain.handle('list-packages', async () => {
 
 ipcMain.handle('launch-app', async (event, pkg, config) => {
   const prefs = readPrefs();
+  const globalSettings = extractGlobalSettings(prefs);
   if (config.saveForThis) {
     prefs[pkg] = { orientation: config.orientation, width: config.width, height: config.height, density: config.density };
     writePrefs(prefs);
@@ -125,6 +202,9 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const device = currentDevice;
 
   let cmd = `${scrcpy} --no-audio --stay-awake`;
+  if (globalSettings.closeOnVdClose !== false) {
+    cmd += ' --no-vd-destroy-content';
+  }
   if (device) cmd += ` -s ${device}`;
   if (resolution) cmd += ` --new-display=${resolution}/${density}`;
   cmd += ` --start-app=${pkg}`;
@@ -148,6 +228,19 @@ ipcMain.handle('mirror-screen', () => {
   let cmd = `${scrcpy} --no-audio --video-bit-rate=5M --stay-awake`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
+});
+
+ipcMain.handle('open-settings', () => {
+  createSettingsWindow();
+  return true;
+});
+
+ipcMain.handle('get-global-settings', () => {
+  return getGlobalSettings();
+});
+
+ipcMain.handle('update-global-settings', (event, settings) => {
+  return saveGlobalSettings(settings);
 });
 
 ipcMain.handle('activate-audio', () => {
