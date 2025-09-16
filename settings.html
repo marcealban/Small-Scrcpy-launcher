@@ -295,6 +295,18 @@
     <div class="hint">
       Esta preferencia se aplica cuando ejecutas aplicaciones desde el lanzador.
     </div>
+    <div class="section-title">Pantalla del dispositivo</div>
+    <label class="option">
+      <input type="checkbox" id="turnScreenOffLaunch" />
+      <span>Apagar pantalla al ejecutar aplicaciones</span>
+    </label>
+    <label class="option">
+      <input type="checkbox" id="turnScreenOffMirror" />
+      <span>Apagar pantalla al hacer mirror</span>
+    </label>
+    <div class="hint">
+      Añade --turn-screen-off a los comandos correspondientes cuando esté activo.
+    </div>
     <div class="section-title">Video Bit Rate pantalla principal</div>
     <div class="option option-column">
       <label class="input-label" for="mirrorBitRate">Video Bit Rate para la pantalla principal (Mb/s)</label>
@@ -331,6 +343,8 @@
 <script>
 window.addEventListener('DOMContentLoaded', async () => {
   const checkbox = document.getElementById('closeVirtualDisplay');
+  const turnScreenOffLaunch = document.getElementById('turnScreenOffLaunch');
+  const turnScreenOffMirror = document.getElementById('turnScreenOffMirror');
   const closeBtn = document.getElementById('closeSettings');
   const mirrorBitRateInput = document.getElementById('mirrorBitRate');
   const appBitRateInput = document.getElementById('appBitRate');
@@ -358,6 +372,12 @@ window.addEventListener('DOMContentLoaded', async () => {
   const applySettings = (settings) => {
     const shouldClose = !settings || settings.closeOnVdClose !== false;
     checkbox.checked = shouldClose;
+    if (turnScreenOffLaunch) {
+      turnScreenOffLaunch.checked = Boolean(settings && settings.turnScreenOffOnLaunch);
+    }
+    if (turnScreenOffMirror) {
+      turnScreenOffMirror.checked = Boolean(settings && settings.turnScreenOffOnMirror);
+    }
     const mirrorValue = normalizeBitRate(settings && settings.mirrorBitRate, DEFAULT_MIRROR_BIT_RATE);
     const appValue = normalizeBitRate(settings && settings.appBitRate, DEFAULT_APP_BIT_RATE);
     mirrorBitRateInput.value = mirrorValue;
@@ -385,6 +405,25 @@ window.addEventListener('DOMContentLoaded', async () => {
       }
     }
   });
+
+  const persistToggle = async (key, input) => {
+    if (!input) return;
+    if (typeof launcher !== 'undefined') {
+      try {
+        await launcher.updateGlobalSettings({ [key]: Boolean(input.checked) });
+      } catch (error) {
+        console.error(`No se pudo guardar ${key}:`, error);
+      }
+    }
+  };
+
+  if (turnScreenOffLaunch) {
+    turnScreenOffLaunch.addEventListener('change', () => persistToggle('turnScreenOffOnLaunch', turnScreenOffLaunch));
+  }
+
+  if (turnScreenOffMirror) {
+    turnScreenOffMirror.addEventListener('change', () => persistToggle('turnScreenOffOnMirror', turnScreenOffMirror));
+  }
 
   const persistBitRate = async (key, input, fallback) => {
     const value = normalizeBitRate(input.value, fallback);

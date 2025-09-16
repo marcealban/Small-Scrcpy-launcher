@@ -22,7 +22,9 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
   mirrorBitRate: 10,
-  appBitRate: 8
+  appBitRate: 8,
+  turnScreenOffOnLaunch: false,
+  turnScreenOffOnMirror: false
 };
 
 function sanitizeBitRate(value) {
@@ -260,6 +262,12 @@ function sanitizeGlobalSettings(settings = {}) {
   if (appBitRate !== undefined) {
     sanitized.appBitRate = appBitRate;
   }
+  if (typeof settings.turnScreenOffOnLaunch === 'boolean') {
+    sanitized.turnScreenOffOnLaunch = settings.turnScreenOffOnLaunch;
+  }
+  if (typeof settings.turnScreenOffOnMirror === 'boolean') {
+    sanitized.turnScreenOffOnMirror = settings.turnScreenOffOnMirror;
+  }
   return sanitized;
 }
 
@@ -323,7 +331,10 @@ ipcMain.handle('list-packages', async () => {
     };
   });
   const missing = packages.filter(pkg => !labels[pkg]);
-  if (missing.length) queueAppLabels(missing);
+  if (missing.length) {
+    const pendingPackages = [...missing];
+    setTimeout(() => queueAppLabels(pendingPackages), 0);
+  }
   return apps;
 });
 
@@ -369,6 +380,9 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const appBitRate = Number(globalSettings.appBitRate);
   if (appBitRate) cmd += ` --video-bit-rate=${appBitRate}M`;
   if (resolution) cmd += ` --new-display=${resolution}/${density}`;
+  if (globalSettings.turnScreenOffOnLaunch) {
+    cmd += ' --turn-screen-off';
+  }
   cmd += ` --start-app=${pkg}`;
   run(cmd);
   return true;
@@ -387,9 +401,12 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 });
 
 ipcMain.handle('mirror-screen', () => {
-  const { mirrorBitRate } = getGlobalSettings();
-  const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  const settings = getGlobalSettings();
+  const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
   let cmd = `${scrcpy} --no-audio --stay-awake`;
+  if (settings.turnScreenOffOnMirror) {
+    cmd += ' --turn-screen-off';
+  }
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);

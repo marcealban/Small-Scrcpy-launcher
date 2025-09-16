@@ -218,10 +218,10 @@
     min-height: 0;
   }
   
-  .section-header { 
-    display: flex; 
-    justify-content: space-between; 
-    align-items: center; 
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     font-size: 12px;
     font-weight: 600;
     margin: 8px 0 8px 0;
@@ -229,6 +229,26 @@
     color: rgba(255, 255, 255, 0.8);
     text-transform: uppercase;
     letter-spacing: 0.5px;
+  }
+
+  #frequentHeader {
+    cursor: pointer;
+    user-select: none;
+    -webkit-app-region: no-drag;
+  }
+
+  #frequentHeader:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 6px;
+  }
+
+  #frequentHeader .section-chevron {
+    font-size: 12px;
+    transition: transform 0.2s ease;
+  }
+
+  #frequentHeader.collapsed .section-chevron {
+    transform: rotate(-90deg);
   }
 
   .section-header:hover {
@@ -863,7 +883,7 @@
     <input id="search" placeholder="Buscar aplicaciones..." />
   </div>
   <div id="lists">
-    <div class="section-header">📊 Más usadas</div>
+    <div class="section-header" id="frequentHeader" role="button" aria-controls="frequentList" aria-expanded="true" tabindex="0">📊 Más usadas <span class="section-chevron" id="frequentChevron">▾</span></div>
     <ul id="frequentList"></ul>
     <div class="section-header">📱 Todas las apps <button id="invertBtn">⇅</button></div>
     <ul id="allList"></ul>
@@ -1101,6 +1121,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const status = document.getElementById('status');
   const search = document.getElementById('search');
   const frequentList = document.getElementById('frequentList');
+  const frequentHeader = document.getElementById('frequentHeader');
+  const frequentChevron = document.getElementById('frequentChevron');
   const allList = document.getElementById('allList');
   const invertBtn = document.getElementById('invertBtn');
   const wifiBtn = document.getElementById('wifiBtn');
@@ -1133,6 +1155,10 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
+  let frequentCollapsed = false;
+  let hasFrequentItems = false;
+  const pendingProcessingPackages = new Set();
+  const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
   const eventTargetsContextMenu = (event) => {
     if (!event) return false;
@@ -1166,16 +1192,24 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (typeof launcher.onPackageLabelStarted === 'function') {
       offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
+        if (!pkg) return;
         let changed = false;
+        let found = false;
         allPackages = allPackages.map(app => {
           if (!app || typeof app !== 'object') return app;
           const shouldProcess = app.package === pkg;
+          if (shouldProcess) found = true;
           if (app.processing !== shouldProcess) {
             changed = true;
             return { ...app, processing: shouldProcess };
           }
           return app;
         });
+        if (!found) {
+          pendingProcessingPackages.add(pkg);
+        } else {
+          pendingProcessingPackages.delete(pkg);
+        }
         if (changed) {
           renderLists(allPackages);
         }
@@ -1184,9 +1218,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof launcher.onPackageLabelUpdated === 'function') {
       offLabelUpdated = launcher.onPackageLabelUpdated((data = {}) => {
         const pkg = data.package;
+        if (!pkg) return;
         const updatedName = data && data.name ? data.name : undefined;
         const success = Boolean(data && data.success);
         let changed = false;
+        let found = false;
         allPackages = allPackages.map(app => {
           if (!app || typeof app !== 'object') return app;
           if (app.package !== pkg) {
@@ -1196,6 +1232,7 @@ window.addEventListener('DOMContentLoaded', () => {
             }
             return app;
           }
+          found = true;
           const next = {
             ...app,
             name: updatedName || app.name || app.package,
@@ -1210,6 +1247,12 @@ window.addEventListener('DOMContentLoaded', () => {
           }
           return next;
         });
+        pendingProcessingPackages.delete(pkg);
+        if (!found) {
+          pendingLabelUpdates.set(pkg, { name: updatedName, success });
+        } else {
+          pendingLabelUpdates.delete(pkg);
+        }
         if (changed) {
           renderLists(allPackages);
         }
@@ -1243,6 +1286,25 @@ window.addEventListener('DOMContentLoaded', () => {
     contextMenuBackdrop.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       hideContextMenu();
+    });
+  }
+
+  if (frequentHeader) {
+    const toggleFrequentSection = () => {
+      if (!hasFrequentItems) return;
+      frequentCollapsed = !frequentCollapsed;
+      updateFrequentVisibility();
+    };
+
+    frequentHeader.addEventListener('click', () => {
+      toggleFrequentSection();
+    });
+
+    frequentHeader.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        toggleFrequentSection();
+      }
     });
   }
 
@@ -1305,6 +1367,63 @@ window.addEventListener('DOMContentLoaded', () => {
   
   function saveCounts(c) {
     localStorage.setItem('appCounts', JSON.stringify(c));
+  }
+
+  function applyPendingPackageEvents() {
+    if (!Array.isArray(allPackages) || allPackages.length === 0) return;
+    allPackages = allPackages.map(app => {
+      if (!app || typeof app !== 'object') return app;
+      const pkg = app.package;
+      let next = app;
+      if (pendingProcessingPackages.has(pkg)) {
+        pendingProcessingPackages.delete(pkg);
+        if (!next.processing) {
+          next = { ...next, processing: true };
+        }
+      }
+      if (pendingLabelUpdates.has(pkg)) {
+        const update = pendingLabelUpdates.get(pkg) || {};
+        pendingLabelUpdates.delete(pkg);
+        const success = Boolean(update && update.success);
+        const updatedName = update && update.name ? update.name : undefined;
+        const candidate = {
+          ...next,
+          name: updatedName || next.name || pkg,
+          processing: false,
+          hasLabel: success ? true : next.hasLabel
+        };
+        if (!success && !next.hasLabel) {
+          candidate.hasLabel = false;
+        }
+        next = candidate;
+      }
+      return next;
+    });
+  }
+
+  function updateFrequentVisibility(termValue) {
+    const rawTerm = typeof termValue === 'string' ? termValue : (search && search.value ? search.value : '');
+    const term = rawTerm.trim().toLowerCase();
+    const hasTerm = term.length > 0;
+
+    if (frequentChevron) {
+      frequentChevron.textContent = frequentCollapsed ? '▸' : '▾';
+    }
+
+    if (frequentHeader) {
+      const shouldShowHeader = hasFrequentItems && !hasTerm;
+      frequentHeader.style.display = shouldShowHeader ? 'flex' : 'none';
+      frequentHeader.classList.toggle('collapsed', frequentCollapsed);
+      frequentHeader.setAttribute('aria-expanded', (!frequentCollapsed).toString());
+    }
+
+    if (frequentList) {
+      if (!hasFrequentItems || hasTerm || frequentCollapsed) {
+        frequentList.style.display = 'none';
+      } else {
+        frequentList.style.display = '';
+      }
+    }
   }
 
   // Función para crear elementos de app
@@ -1505,6 +1624,8 @@ window.addEventListener('DOMContentLoaded', () => {
       .sort((a, b) => (counts[b.package] || 0) - (counts[a.package] || 0))
       .slice(0, 5);
 
+    hasFrequentItems = frequent.length > 0;
+
     frequentList.innerHTML = '';
     frequent.forEach(app => {
       frequentList.appendChild(createItem(app));
@@ -1526,12 +1647,13 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function applySearchFilter() {
-    const term = search.value.toLowerCase();
+    const term = (search.value || '').trim().toLowerCase();
     const items = allList.querySelectorAll('li');
     items.forEach(item => {
       const text = item.dataset.search || item.textContent.toLowerCase();
       item.style.display = term ? (text.includes(term) ? 'flex' : 'none') : 'flex';
     });
+    updateFrequentVisibility(term);
   }
 
   // Event listeners para búsqueda e inversión
@@ -1555,6 +1677,7 @@ window.addEventListener('DOMContentLoaded', () => {
       retryModal.classList.remove('show');
       const packages = await launcher.listPackages();
       allPackages = packages.map(app => ({ ...app, processing: false }));
+      applyPendingPackageEvents();
       renderLists(allPackages);
     } else {
       // Modo demo
@@ -1594,12 +1717,15 @@ window.addEventListener('DOMContentLoaded', () => {
       retryModal.classList.remove('show');
       const packages = await launcher.listPackages();
       allPackages = packages.map(app => ({ ...app, processing: false }));
+      applyPendingPackageEvents();
       renderLists(allPackages);
     } else {
       status.textContent = trimmed;
       alert(trimmed);
     }
   });
+
+  updateFrequentVisibility();
 
   // Inicialización con apps de ejemplo
   allPackages = [];
