@@ -277,6 +277,27 @@
     border-radius: 4px;
     flex-shrink: 0;
   }
+
+  .app-label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .loading-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-top-color: rgba(255, 255, 255, 0.9);
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   
   #invertBtn { 
     padding: 4px 8px; 
@@ -1134,6 +1155,8 @@ window.addEventListener('DOMContentLoaded', () => {
     closeBtn.addEventListener('click', () => launcher.close());
     mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
     audioBtn.addEventListener('click', () => launcher.activateAudio());
+    let offLabelStarted = () => {};
+    let offLabelUpdated = () => {};
     if (typeof launcher.onAppCountsReset === 'function') {
       launcher.onAppCountsReset(() => {
         saveCounts({});
@@ -1141,6 +1164,61 @@ window.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'Contadores reiniciados.';
       });
     }
+    if (typeof launcher.onPackageLabelStarted === 'function') {
+      offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
+        let changed = false;
+        allPackages = allPackages.map(app => {
+          if (!app || typeof app !== 'object') return app;
+          const shouldProcess = app.package === pkg;
+          if (app.processing !== shouldProcess) {
+            changed = true;
+            return { ...app, processing: shouldProcess };
+          }
+          return app;
+        });
+        if (changed) {
+          renderLists(allPackages);
+        }
+      });
+    }
+    if (typeof launcher.onPackageLabelUpdated === 'function') {
+      offLabelUpdated = launcher.onPackageLabelUpdated((data = {}) => {
+        const pkg = data.package;
+        const updatedName = data && data.name ? data.name : undefined;
+        const success = Boolean(data && data.success);
+        let changed = false;
+        allPackages = allPackages.map(app => {
+          if (!app || typeof app !== 'object') return app;
+          if (app.package !== pkg) {
+            if (app.processing) {
+              changed = true;
+              return { ...app, processing: false };
+            }
+            return app;
+          }
+          const next = {
+            ...app,
+            name: updatedName || app.name || app.package,
+            processing: false,
+            hasLabel: success ? true : app.hasLabel
+          };
+          if (!success && !app.hasLabel) {
+            next.hasLabel = false;
+          }
+          if (app.name !== next.name || app.processing !== next.processing || app.hasLabel !== next.hasLabel) {
+            changed = true;
+          }
+          return next;
+        });
+        if (changed) {
+          renderLists(allPackages);
+        }
+      });
+    }
+    window.addEventListener('beforeunload', () => {
+      if (typeof offLabelStarted === 'function') offLabelStarted();
+      if (typeof offLabelUpdated === 'function') offLabelUpdated();
+    });
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -1230,26 +1308,41 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   // Función para crear elementos de app
-  function createItem(pkg, name) {
+  function createItem(app) {
+    const pkg = app.package;
+    const displayName = app.name || pkg;
     const li = document.createElement('li');
-    li.textContent = name || pkg;
     li.className = 'app-item';
     li.setAttribute('data-package', pkg);
+    li.dataset.search = `${displayName} ${pkg}`.toLowerCase();
+
+    if (app.processing) {
+      const spinner = document.createElement('span');
+      spinner.className = 'loading-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      li.appendChild(spinner);
+    }
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'app-label';
+    nameSpan.textContent = displayName;
+    li.appendChild(nameSpan);
+
     li.addEventListener('click', async () => {
       if (typeof launcher !== 'undefined') {
         const pref = await launcher.getPreferences(pkg);
         if (pref) {
           launchApp(pkg, pref);
         } else {
-          openAppConfig(pkg, name || pkg);
+          openAppConfig(pkg, displayName);
         }
       } else {
-        openAppConfig(pkg, name || pkg);
+        openAppConfig(pkg, displayName);
       }
     });
     li.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      showContextMenu(pkg, name || pkg, e.clientX, e.clientY);
+      showContextMenu(pkg, displayName, e.clientX, e.clientY);
     });
     return li;
   }
@@ -1405,31 +1498,39 @@ window.addEventListener('DOMContentLoaded', () => {
   // Función para renderizar listas
   function renderLists(pkgs) {
     const counts = loadCounts();
-    
+
     // Apps frecuentes
-    const frequent = pkgs.filter(p => counts[p.package || p]).sort((a,b) => {
-      const packageA = a.package || a;
-      const packageB = b.package || b;
-      return counts[packageB] - counts[packageA];
-    }).slice(0, 5);
-    
+    const frequent = pkgs
+      .filter(app => counts[app.package])
+      .sort((a, b) => (counts[b.package] || 0) - (counts[a.package] || 0))
+      .slice(0, 5);
+
     frequentList.innerHTML = '';
     frequent.forEach(app => {
-      const pkg = app.package || app;
-      const name = app.name || app;
-      frequentList.appendChild(createItem(pkg, name));
+      frequentList.appendChild(createItem(app));
     });
-    
+
     // Todas las apps
-    let sorted = [...pkgs].sort((a, b) => {
-      const nameA = (a.name || a).toLowerCase();
-      const nameB = (b.name || b).toLowerCase();
+    const sorted = [...pkgs].sort((a, b) => {
+      const nameA = (a.name || a.package || '').toLowerCase();
+      const nameB = (b.name || b.package || '').toLowerCase();
       return ascending ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
     });
-    
+
     allList.innerHTML = '';
     sorted.forEach(app => {
-      allList.appendChild(createItem(app.package, app.name));
+      allList.appendChild(createItem(app));
+    });
+
+    applySearchFilter();
+  }
+
+  function applySearchFilter() {
+    const term = search.value.toLowerCase();
+    const items = allList.querySelectorAll('li');
+    items.forEach(item => {
+      const text = item.dataset.search || item.textContent.toLowerCase();
+      item.style.display = term ? (text.includes(term) ? 'flex' : 'none') : 'flex';
     });
   }
 
@@ -1439,14 +1540,7 @@ window.addEventListener('DOMContentLoaded', () => {
     renderLists(allPackages);
   });
 
-  search.addEventListener('input', () => {
-    const term = search.value.toLowerCase();
-    const items = allList.querySelectorAll('li');
-    items.forEach(item => {
-      const text = item.textContent.toLowerCase();
-      item.style.display = text.includes(term) ? 'flex' : 'none';
-    });
-  });
+  search.addEventListener('input', applySearchFilter);
 
   async function attemptConnect() {
     status.textContent = 'Conectando...';
@@ -1459,14 +1553,16 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
       retryModal.classList.remove('show');
-      allPackages = await launcher.listPackages();
+      const packages = await launcher.listPackages();
+      allPackages = packages.map(app => ({ ...app, processing: false }));
       renderLists(allPackages);
     } else {
       // Modo demo
       status.textContent = 'Conectado (modo demo)';
       const demoApps = Array.from(allList.querySelectorAll('li')).map(li => ({
         package: li.getAttribute('data-package'),
-        name: li.textContent
+        name: li.textContent,
+        processing: false
       }));
       allPackages = demoApps;
       renderLists(allPackages);
@@ -1496,7 +1592,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (trimmed.startsWith(`connected to ${ipInput.value}:${portInput.value}`)) {
       status.textContent = trimmed;
       retryModal.classList.remove('show');
-      allPackages = await launcher.listPackages();
+      const packages = await launcher.listPackages();
+      allPackages = packages.map(app => ({ ...app, processing: false }));
       renderLists(allPackages);
     } else {
       status.textContent = trimmed;

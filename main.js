@@ -12,7 +12,13 @@ let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
+const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
 let PREF_PATH;
+let appLabelCache = null;
+const labelQueue = [];
+const queuedLabelPackages = new Set();
+let isProcessingLabels = false;
+const TEMP_APK_NAME = '__tmp_app_label.apk';
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
   mirrorBitRate: 10,
@@ -126,6 +132,128 @@ function writePrefs(prefs) {
   fs.writeFileSync(PREF_PATH, JSON.stringify(prefs, null, 2));
 }
 
+function getAppLabelCache() {
+  if (appLabelCache) return appLabelCache;
+  const prefs = readPrefs();
+  appLabelCache = { ...(prefs.__appLabels || {}) };
+  return appLabelCache;
+}
+
+function persistAppLabels(labels) {
+  const prefs = readPrefs();
+  prefs.__appLabels = labels;
+  writePrefs(prefs);
+  appLabelCache = labels;
+}
+
+function getCachedLabel(pkg) {
+  return getAppLabelCache()[pkg];
+}
+
+function rememberAppLabel(pkg, label) {
+  if (!pkg || !label) return;
+  const labels = { ...getAppLabelCache() };
+  if (labels[pkg] === label) return;
+  labels[pkg] = label;
+  persistAppLabels(labels);
+}
+
+function queueAppLabels(packages = []) {
+  const labels = getAppLabelCache();
+  packages.forEach(pkg => {
+    if (!pkg || labels[pkg] || queuedLabelPackages.has(pkg)) return;
+    queuedLabelPackages.add(pkg);
+    labelQueue.push(pkg);
+  });
+  processLabelQueue();
+}
+
+async function processLabelQueue() {
+  if (isProcessingLabels) return;
+  isProcessingLabels = true;
+  while (labelQueue.length) {
+    const pkg = labelQueue.shift();
+    queuedLabelPackages.delete(pkg);
+    if (!pkg || getCachedLabel(pkg)) continue;
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('package-label-started', pkg);
+    }
+
+    let label = null;
+    try {
+      label = await extractLabelForPackage(pkg);
+      if (label) {
+        rememberAppLabel(pkg, label);
+      }
+    } catch (error) {
+      console.error(`Failed to extract label for ${pkg}:`, error);
+    }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('package-label-updated', {
+        package: pkg,
+        name: label || pkg,
+        success: Boolean(label)
+      });
+    }
+  }
+  isProcessingLabels = false;
+}
+
+async function extractLabelForPackage(pkg) {
+  const tempApkPath = path.join(base, TEMP_APK_NAME);
+  try {
+    const pathOutput = await run(`${adb} shell pm path ${pkg}`);
+    const remoteLines = pathOutput
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+    if (!remoteLines.length) return null;
+
+    const packageLines = remoteLines.filter(line => line.startsWith('package:'));
+    const candidates = packageLines.length ? packageLines : remoteLines;
+    const remoteLine =
+      candidates.find(line => /(^|\/)base\.apk\b/.test(line)) ||
+      candidates.find(line => /\.apk\b/.test(line)) ||
+      null;
+    if (!remoteLine) return null;
+
+    const remotePath = remoteLine.startsWith('package:') ? remoteLine.slice('package:'.length).trim() : remoteLine;
+    if (!remotePath || !/\.apk\b/i.test(remotePath)) return null;
+
+    try {
+      if (fs.existsSync(tempApkPath)) fs.unlinkSync(tempApkPath);
+    } catch {
+      // ignore
+    }
+
+    await run(`${adb} pull "${remotePath}" "${TEMP_APK_NAME}"`);
+    if (!fs.existsSync(tempApkPath)) return null;
+
+    const dumpOutput = await run(`${aapt2} dump badging "${TEMP_APK_NAME}"`);
+    return parseLabelFromDump(dumpOutput);
+  } finally {
+    try {
+      if (fs.existsSync(tempApkPath)) fs.unlinkSync(tempApkPath);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function parseLabelFromDump(output) {
+  if (!output) return null;
+  const lines = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const esLine = lines.find(line => line.startsWith("application-label-es:'"));
+  const genericLine = lines.find(line => line.startsWith("application-label:'"));
+  const line = esLine || genericLine;
+  if (!line) return null;
+  const match = line.match(/:'((?:\\'|[^'])*)'/);
+  if (!match) return null;
+  return match[1].replace(/\\'/g, "'");
+}
+
 function sanitizeGlobalSettings(settings = {}) {
   const sanitized = {};
   if (typeof settings.closeOnVdClose === 'boolean') {
@@ -188,7 +316,22 @@ ipcMain.handle('list-packages', async () => {
     `${adb} shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | ` +
     `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
   const out = await run(cmd);
-  return out.split('\n').map(l => l.trim()).filter(l => /^[\w\.]+$/.test(l)).map(pkg => ({ package: pkg, name: pkg }));
+  const packages = out
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => /^[\w\.]+$/.test(l));
+  const labels = getAppLabelCache();
+  const apps = packages.map(pkg => {
+    const label = labels[pkg];
+    return {
+      package: pkg,
+      name: label || pkg,
+      hasLabel: Boolean(label)
+    };
+  });
+  const missing = packages.filter(pkg => !labels[pkg]);
+  if (missing.length) queueAppLabels(missing);
+  return apps;
 });
 
 ipcMain.handle('launch-app', async (event, pkg, config) => {
