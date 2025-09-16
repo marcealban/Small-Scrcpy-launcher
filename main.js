@@ -323,7 +323,10 @@ ipcMain.handle('list-packages', async () => {
     };
   });
   const missing = packages.filter(pkg => !labels[pkg]);
-  if (missing.length) queueAppLabels(missing);
+  if (missing.length) {
+    const pendingPackages = [...missing];
+    setTimeout(() => queueAppLabels(pendingPackages), 0);
+  }
   return apps;
 });
 

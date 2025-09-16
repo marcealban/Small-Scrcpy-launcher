@@ -1133,6 +1133,8 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
+  const pendingProcessingPackages = new Set();
+  const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
   const eventTargetsContextMenu = (event) => {
     if (!event) return false;
@@ -1166,16 +1168,24 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (typeof launcher.onPackageLabelStarted === 'function') {
       offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
+        if (!pkg) return;
         let changed = false;
+        let found = false;
         allPackages = allPackages.map(app => {
           if (!app || typeof app !== 'object') return app;
           const shouldProcess = app.package === pkg;
+          if (shouldProcess) found = true;
           if (app.processing !== shouldProcess) {
             changed = true;
             return { ...app, processing: shouldProcess };
           }
           return app;
         });
+        if (!found) {
+          pendingProcessingPackages.add(pkg);
+        } else {
+          pendingProcessingPackages.delete(pkg);
+        }
         if (changed) {
           renderLists(allPackages);
         }
@@ -1184,9 +1194,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof launcher.onPackageLabelUpdated === 'function') {
       offLabelUpdated = launcher.onPackageLabelUpdated((data = {}) => {
         const pkg = data.package;
+        if (!pkg) return;
         const updatedName = data && data.name ? data.name : undefined;
         const success = Boolean(data && data.success);
         let changed = false;
+        let found = false;
         allPackages = allPackages.map(app => {
           if (!app || typeof app !== 'object') return app;
           if (app.package !== pkg) {
@@ -1196,6 +1208,7 @@ window.addEventListener('DOMContentLoaded', () => {
             }
             return app;
           }
+          found = true;
           const next = {
             ...app,
             name: updatedName || app.name || app.package,
@@ -1210,6 +1223,12 @@ window.addEventListener('DOMContentLoaded', () => {
           }
           return next;
         });
+        pendingProcessingPackages.delete(pkg);
+        if (!found) {
+          pendingLabelUpdates.set(pkg, { name: updatedName, success });
+        } else {
+          pendingLabelUpdates.delete(pkg);
+        }
         if (changed) {
           renderLists(allPackages);
         }
@@ -1305,6 +1324,38 @@ window.addEventListener('DOMContentLoaded', () => {
   
   function saveCounts(c) {
     localStorage.setItem('appCounts', JSON.stringify(c));
+  }
+
+  function applyPendingPackageEvents() {
+    if (!Array.isArray(allPackages) || allPackages.length === 0) return;
+    allPackages = allPackages.map(app => {
+      if (!app || typeof app !== 'object') return app;
+      const pkg = app.package;
+      let next = app;
+      if (pendingProcessingPackages.has(pkg)) {
+        pendingProcessingPackages.delete(pkg);
+        if (!next.processing) {
+          next = { ...next, processing: true };
+        }
+      }
+      if (pendingLabelUpdates.has(pkg)) {
+        const update = pendingLabelUpdates.get(pkg) || {};
+        pendingLabelUpdates.delete(pkg);
+        const success = Boolean(update && update.success);
+        const updatedName = update && update.name ? update.name : undefined;
+        const candidate = {
+          ...next,
+          name: updatedName || next.name || pkg,
+          processing: false,
+          hasLabel: success ? true : next.hasLabel
+        };
+        if (!success && !next.hasLabel) {
+          candidate.hasLabel = false;
+        }
+        next = candidate;
+      }
+      return next;
+    });
   }
 
   // Función para crear elementos de app
@@ -1555,6 +1606,7 @@ window.addEventListener('DOMContentLoaded', () => {
       retryModal.classList.remove('show');
       const packages = await launcher.listPackages();
       allPackages = packages.map(app => ({ ...app, processing: false }));
+      applyPendingPackageEvents();
       renderLists(allPackages);
     } else {
       // Modo demo
@@ -1594,6 +1646,7 @@ window.addEventListener('DOMContentLoaded', () => {
       retryModal.classList.remove('show');
       const packages = await launcher.listPackages();
       allPackages = packages.map(app => ({ ...app, processing: false }));
+      applyPendingPackageEvents();
       renderLists(allPackages);
     } else {
       status.textContent = trimmed;
