@@ -70,8 +70,8 @@ function createSettingsWindow() {
   }
 
   settingsWindow = new BrowserWindow({
-    width: 360,
-    height: 480,
+    width: 440,
+    height: 560,
     frame: false,
     resizable: false,
     minimizable: false,
@@ -259,6 +259,15 @@ ipcMain.handle('mirror-screen', () => {
   run(cmd);
 });
 
+ipcMain.handle('activate-audio', () => {
+  const { mirrorBitRate } = getGlobalSettings();
+  const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  let cmd = `${scrcpy} --no-video --no-control --stay-awake`;
+  if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
+  if (currentDevice) cmd += ` -s ${currentDevice}`;
+  run(cmd);
+});
+
 ipcMain.handle('open-settings', () => {
   createSettingsWindow();
   return true;
@@ -270,12 +279,6 @@ ipcMain.handle('get-global-settings', () => {
 
 ipcMain.handle('update-global-settings', (event, settings) => {
   return saveGlobalSettings(settings);
-});
-
-ipcMain.handle('activate-audio', () => {
-  let cmd = `${scrcpy} --no-video --no-control --stay-awake`;
-  if (currentDevice) cmd += ` -s ${currentDevice}`;
-  run(cmd);
 });
 
 ipcMain.handle('reset-app-counts', () => {
