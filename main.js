@@ -13,7 +13,23 @@ const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPat
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
 let PREF_PATH;
-const DEFAULT_GLOBAL_SETTINGS = { closeOnVdClose: true };
+const DEFAULT_GLOBAL_SETTINGS = {
+  closeOnVdClose: true,
+  mirrorBitRate: 10,
+  appBitRate: 8
+};
+
+function sanitizeBitRate(value) {
+  if (value === undefined || value === null) return undefined;
+  const normalized = typeof value === 'string' ? value.trim() : value;
+  if (normalized === '') return undefined;
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return undefined;
+  const int = Math.round(num);
+  if (int < 1) return 1;
+  if (int > 32) return 32;
+  return int;
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -55,7 +71,7 @@ function createSettingsWindow() {
 
   settingsWindow = new BrowserWindow({
     width: 360,
-    height: 220,
+    height: 480,
     frame: false,
     resizable: false,
     minimizable: false,
@@ -114,6 +130,14 @@ function sanitizeGlobalSettings(settings = {}) {
   const sanitized = {};
   if (typeof settings.closeOnVdClose === 'boolean') {
     sanitized.closeOnVdClose = settings.closeOnVdClose;
+  }
+  const mirrorBitRate = sanitizeBitRate(settings.mirrorBitRate);
+  if (mirrorBitRate !== undefined) {
+    sanitized.mirrorBitRate = mirrorBitRate;
+  }
+  const appBitRate = sanitizeBitRate(settings.appBitRate);
+  if (appBitRate !== undefined) {
+    sanitized.appBitRate = appBitRate;
   }
   return sanitized;
 }
@@ -206,6 +230,8 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
     cmd += ' --no-vd-destroy-content';
   }
   if (device) cmd += ` -s ${device}`;
+  const appBitRate = Number(globalSettings.appBitRate);
+  if (appBitRate) cmd += ` --video-bit-rate=${appBitRate}M`;
   if (resolution) cmd += ` --new-display=${resolution}/${density}`;
   cmd += ` --start-app=${pkg}`;
   run(cmd);
@@ -225,7 +251,10 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 });
 
 ipcMain.handle('mirror-screen', () => {
-  let cmd = `${scrcpy} --no-audio --video-bit-rate=5M --stay-awake`;
+  const { mirrorBitRate } = getGlobalSettings();
+  const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  let cmd = `${scrcpy} --no-audio --stay-awake`;
+  if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
 });
@@ -247,4 +276,11 @@ ipcMain.handle('activate-audio', () => {
   let cmd = `${scrcpy} --no-video --no-control --stay-awake`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
+});
+
+ipcMain.handle('reset-app-counts', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('reset-app-counts');
+  }
+  return true;
 });

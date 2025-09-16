@@ -324,6 +324,15 @@
     border-color: rgba(255, 255, 255, 0.3);
   }
 
+  .context-menu-backdrop {
+    position: fixed;
+    inset: 0;
+    display: none;
+    background: transparent;
+    z-index: 999;
+    -webkit-app-region: no-drag;
+  }
+
   .context-menu {
     position: fixed;
     background: rgba(32, 32, 32, 0.98);
@@ -842,7 +851,9 @@
     <button class="settings-btn" id="settingsBtn">⚙️ Configuración</button>
     <button class="settings-btn" id="shortcutsBtn">⌨️ Atajos</button>
   </div>
-</div>
+  </div>
+
+<div id="contextMenuBackdrop" class="context-menu-backdrop"></div>
 
 <div id="contextMenu" class="context-menu">
   <div data-action="vertical">📱 Iniciar vertical</div>
@@ -1075,6 +1086,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const ipInput = document.getElementById('ipInput');
   const portInput = document.getElementById('portInput');
   const contextMenu = document.getElementById('contextMenu');
+  const contextMenuBackdrop = document.getElementById('contextMenuBackdrop');
   const retryModal = document.getElementById('retryModal');
   const retryBtn = document.getElementById('retryBtn');
   const retryModalClose = document.getElementById('retryModalClose');
@@ -1110,6 +1122,9 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   const hideContextMenu = () => {
     contextMenu.style.display = 'none';
+    if (contextMenuBackdrop) {
+      contextMenuBackdrop.style.display = 'none';
+    }
     delete contextMenu.dataset.pkg;
     delete contextMenu.dataset.name;
   };
@@ -1122,6 +1137,13 @@ window.addEventListener('DOMContentLoaded', () => {
       status.textContent = 'Iniciando solo audio...';
       launcher.activateAudio();
     });
+    if (typeof launcher.onAppCountsReset === 'function') {
+      launcher.onAppCountsReset(() => {
+        saveCounts({});
+        renderLists(allPackages);
+        status.textContent = 'Contadores reiniciados.';
+      });
+    }
   } else {
     audioBtn.addEventListener('click', () => {
       status.textContent = 'Modo demo: audio no disponible';
@@ -1140,6 +1162,18 @@ window.addEventListener('DOMContentLoaded', () => {
       hideContextMenu();
     }
   }, true);
+
+  if (contextMenuBackdrop) {
+    contextMenuBackdrop.addEventListener('pointerdown', (event) => {
+      if (event.button !== 2) {
+        hideContextMenu();
+      }
+    });
+    contextMenuBackdrop.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      hideContextMenu();
+    });
+  }
 
   settingsBtn.addEventListener('click', () => {
     if (typeof launcher !== 'undefined') {
@@ -1255,6 +1289,9 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   function showContextMenu(pkg, name, x, y) {
+    if (contextMenuBackdrop) {
+      contextMenuBackdrop.style.display = 'block';
+    }
     contextMenu.style.display = 'flex';
     contextMenu.style.top = `${y}px`;
     contextMenu.style.left = `${x}px`;

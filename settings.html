@@ -78,10 +78,168 @@
     margin-top: 2px;
   }
 
+  .option.option-column {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .input-label {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .number-input {
+    -webkit-app-region: no-drag;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 14px;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
+  }
+
+  .number-input:focus {
+    border-color: #0078d4;
+    background: rgba(255, 255, 255, 0.15);
+    outline: none;
+  }
+
+  .section-title {
+    -webkit-app-region: no-drag;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+    margin-top: 4px;
+  }
+
+  #resetCountsBtn {
+    -webkit-app-region: no-drag;
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  #resetCountsBtn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+
+  #resetCountsBtn:active {
+    transform: scale(0.98);
+  }
+
   .hint {
     font-size: 12px;
     opacity: 0.7;
     line-height: 1.4;
+  }
+
+  .confirm-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    -webkit-app-region: no-drag;
+  }
+
+  .confirm-modal.show {
+    display: flex;
+  }
+
+  .confirm-dialog {
+    background: rgba(32, 32, 32, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 20px;
+    width: 280px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    -webkit-app-region: no-drag;
+  }
+
+  .confirm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .confirm-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .confirm-close {
+    -webkit-app-region: no-drag;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .confirm-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .confirm-message {
+    margin: 0;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .confirm-btn {
+    -webkit-app-region: no-drag;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .confirm-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .confirm-btn.primary {
+    background: #0078d4;
+    border-color: #106ebe;
+  }
+
+  .confirm-btn.primary:hover {
+    background: #106ebe;
   }
 </style>
 </head>
@@ -98,16 +256,73 @@
     <div class="hint">
       Esta preferencia se aplica cuando ejecutas aplicaciones desde el lanzador.
     </div>
+    <div class="section-title">Video Bit Rate pantalla principal</div>
+    <div class="option option-column">
+      <label class="input-label" for="mirrorBitRate">Video Bit Rate para la pantalla principal (Mb/s)</label>
+      <input type="number" id="mirrorBitRate" class="number-input" min="1" max="32" inputmode="numeric" />
+      <div class="hint">
+        Se aplica al botón Mirror. Usa un valor entre 1 y 32 Mb/s. Un valor mayor da una mejor calidad de imagen pero consume más recursos.
+      </div>
+    </div>
+    <div class="section-title">Video Bit Rate aplicaciones lanzadas</div>
+    <div class="option option-column">
+      <label class="input-label" for="appBitRate">Video Bit Rate para aplicaciones lanzadas (Mb/s)</label>
+      <input type="number" id="appBitRate" class="number-input" min="1" max="32" inputmode="numeric" />
+      <div class="hint">
+        Se aplica a las apps ejecutadas desde la lista. Usa un valor entre 1 y 32 Mb/s. Un valor mayor da una mejor calidad de imagen pero consume más recursos.
+      </div>
+    </div>
+    <button id="resetCountsBtn" type="button">Resetear contador de apps más usadas</button>
+  </div>
+
+  <div id="confirmResetModal" class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmResetTitle">
+    <div class="confirm-dialog">
+      <div class="confirm-header">
+        <span id="confirmResetTitle" class="confirm-title">¿Resetear contador?</span>
+        <button id="confirmResetClose" class="confirm-close" type="button" aria-label="Cerrar">✖</button>
+      </div>
+      <p class="confirm-message">¿Resetear contador?</p>
+      <div class="confirm-actions">
+        <button id="confirmResetYes" class="confirm-btn primary" type="button">Sí</button>
+        <button id="confirmResetNo" class="confirm-btn" type="button">No</button>
+      </div>
+    </div>
   </div>
 
 <script>
 window.addEventListener('DOMContentLoaded', async () => {
   const checkbox = document.getElementById('closeVirtualDisplay');
   const closeBtn = document.getElementById('closeSettings');
+  const mirrorBitRateInput = document.getElementById('mirrorBitRate');
+  const appBitRateInput = document.getElementById('appBitRate');
+  const resetCountsBtn = document.getElementById('resetCountsBtn');
+  const confirmModal = document.getElementById('confirmResetModal');
+  const confirmYes = document.getElementById('confirmResetYes');
+  const confirmNo = document.getElementById('confirmResetNo');
+  const confirmClose = document.getElementById('confirmResetClose');
+
+  const DEFAULT_MIRROR_BIT_RATE = 10;
+  const DEFAULT_APP_BIT_RATE = 8;
+
+  const normalizeBitRate = (value, fallback) => {
+    if (value === undefined || value === null) return fallback;
+    const normalized = typeof value === 'string' ? value.trim() : value;
+    if (normalized === '') return fallback;
+    const number = Number(normalized);
+    if (!Number.isFinite(number)) return fallback;
+    const int = Math.round(number);
+    if (int < 1) return 1;
+    if (int > 32) return 32;
+    return int;
+  };
 
   const applySettings = (settings) => {
     const shouldClose = !settings || settings.closeOnVdClose !== false;
     checkbox.checked = shouldClose;
+    const mirrorValue = normalizeBitRate(settings && settings.mirrorBitRate, DEFAULT_MIRROR_BIT_RATE);
+    const appValue = normalizeBitRate(settings && settings.appBitRate, DEFAULT_APP_BIT_RATE);
+    mirrorBitRateInput.value = mirrorValue;
+    appBitRateInput.value = appValue;
   };
 
   if (typeof launcher !== 'undefined') {
@@ -132,14 +347,69 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  const persistBitRate = async (key, input, fallback) => {
+    const value = normalizeBitRate(input.value, fallback);
+    input.value = value;
+    if (typeof launcher !== 'undefined') {
+      try {
+        await launcher.updateGlobalSettings({ [key]: value });
+      } catch (error) {
+        console.error(`No se pudo guardar ${key}:`, error);
+      }
+    }
+  };
+
+  const handleMirrorBitRateChange = () => persistBitRate('mirrorBitRate', mirrorBitRateInput, DEFAULT_MIRROR_BIT_RATE);
+  const handleAppBitRateChange = () => persistBitRate('appBitRate', appBitRateInput, DEFAULT_APP_BIT_RATE);
+
+  mirrorBitRateInput.addEventListener('change', handleMirrorBitRateChange);
+  mirrorBitRateInput.addEventListener('blur', handleMirrorBitRateChange);
+  appBitRateInput.addEventListener('change', handleAppBitRateChange);
+  appBitRateInput.addEventListener('blur', handleAppBitRateChange);
+
+  const closeConfirmModal = () => {
+    confirmModal.classList.remove('show');
+  };
+
+  const openConfirmModal = () => {
+    confirmModal.classList.add('show');
+  };
+
+  resetCountsBtn.addEventListener('click', openConfirmModal);
+
+  confirmYes.addEventListener('click', async () => {
+    if (typeof launcher !== 'undefined' && typeof launcher.resetAppCounts === 'function') {
+      try {
+        await launcher.resetAppCounts();
+      } catch (error) {
+        console.error('No se pudo resetear el contador:', error);
+      }
+    }
+    closeConfirmModal();
+  });
+
+  confirmNo.addEventListener('click', closeConfirmModal);
+  confirmClose.addEventListener('click', closeConfirmModal);
+
+  confirmModal.addEventListener('click', (event) => {
+    if (event.target === confirmModal) {
+      closeConfirmModal();
+    }
+  });
+
   closeBtn.addEventListener('click', () => {
     window.close();
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      e.preventDefault();
-      window.close();
+      if (confirmModal.classList.contains('show')) {
+        e.preventDefault();
+        closeConfirmModal();
+      } else {
+        e.preventDefault();
+        window.close();
+      }
     }
   });
 });
