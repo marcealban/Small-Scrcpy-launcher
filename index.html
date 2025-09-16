@@ -218,10 +218,11 @@
     min-height: 0;
   }
   
-  .section-header { 
-    display: flex; 
-    justify-content: space-between; 
-    align-items: center; 
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     font-size: 12px;
     font-weight: 600;
     margin: 8px 0 8px 0;
@@ -229,10 +230,46 @@
     color: rgba(255, 255, 255, 0.8);
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    -webkit-app-region: no-drag;
+    transition: color 0.2s ease;
   }
 
   .section-header:hover {
     color: rgba(255, 255, 255, 1);
+  }
+
+  button.section-header {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font: inherit;
+    width: 100%;
+    text-align: left;
+    padding: 8px 5px;
+  }
+
+  button.section-header:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .section-header.collapsible {
+    cursor: pointer;
+  }
+
+  .section-header.collapsible:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.4);
+    outline-offset: 2px;
+  }
+
+  .section-header-icon {
+    font-size: 12px;
+    opacity: 0.7;
+    transition: transform 0.2s ease;
+  }
+
+  .section-header.collapsible.is-collapsed .section-header-icon {
+    transform: rotate(-90deg);
   }
 
   .section-header:first-child {
@@ -863,8 +900,13 @@
     <input id="search" placeholder="Buscar aplicaciones..." />
   </div>
   <div id="lists">
-    <div class="section-header">📊 Más usadas</div>
-    <ul id="frequentList"></ul>
+    <div id="frequentSection">
+      <button type="button" class="section-header collapsible" id="frequentHeader" aria-expanded="true" aria-controls="frequentList">
+        <span>📊 Más usadas</span>
+        <span class="section-header-icon" aria-hidden="true">▾</span>
+      </button>
+      <ul id="frequentList"></ul>
+    </div>
     <div class="section-header">📱 Todas las apps <button id="invertBtn">⇅</button></div>
     <ul id="allList"></ul>
   </div>
@@ -1100,6 +1142,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const settingsBtn = document.getElementById('settingsBtn');
   const status = document.getElementById('status');
   const search = document.getElementById('search');
+  const frequentSection = document.getElementById('frequentSection');
+  const frequentHeader = document.getElementById('frequentHeader');
   const frequentList = document.getElementById('frequentList');
   const allList = document.getElementById('allList');
   const invertBtn = document.getElementById('invertBtn');
@@ -1133,6 +1177,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
+  let frequentCollapsed = false;
   const pendingProcessingPackages = new Set();
   const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
@@ -1151,6 +1196,13 @@ window.addEventListener('DOMContentLoaded', () => {
     delete contextMenu.dataset.pkg;
     delete contextMenu.dataset.name;
   };
+
+  if (frequentHeader) {
+    frequentHeader.addEventListener('click', () => {
+      frequentCollapsed = !frequentCollapsed;
+      updateFrequentSectionDisplay();
+    });
+  }
 
   // Event listeners principales
   if (typeof launcher !== 'undefined') {
@@ -1356,6 +1408,29 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       return next;
     });
+  }
+
+  function updateFrequentSectionDisplay() {
+    const hasSearchTerm = Boolean(search.value && search.value.trim());
+    const hasFrequentItems = frequentList && frequentList.children.length > 0;
+    const shouldHideSection = hasSearchTerm || !hasFrequentItems;
+
+    if (frequentSection) {
+      frequentSection.style.display = shouldHideSection ? 'none' : '';
+    }
+    if (frequentHeader) {
+      const expanded = !shouldHideSection && !frequentCollapsed;
+      frequentHeader.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      frequentHeader.classList.toggle('is-collapsed', frequentCollapsed);
+      frequentHeader.disabled = shouldHideSection;
+    }
+    if (frequentList) {
+      if (shouldHideSection) {
+        frequentList.style.display = '';
+      } else {
+        frequentList.style.display = frequentCollapsed ? 'none' : '';
+      }
+    }
   }
 
   // Función para crear elementos de app
@@ -1577,12 +1652,13 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function applySearchFilter() {
-    const term = search.value.toLowerCase();
+    const term = (search.value || '').trim().toLowerCase();
     const items = allList.querySelectorAll('li');
     items.forEach(item => {
       const text = item.dataset.search || item.textContent.toLowerCase();
       item.style.display = term ? (text.includes(term) ? 'flex' : 'none') : 'flex';
     });
+    updateFrequentSectionDisplay();
   }
 
   // Event listeners para búsqueda e inversión
@@ -1656,6 +1732,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Inicialización con apps de ejemplo
   allPackages = [];
+  updateFrequentSectionDisplay();
 });
 </script>
 </body>
