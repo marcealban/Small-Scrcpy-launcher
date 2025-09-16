@@ -205,10 +205,12 @@ async function extractLabelForPackage(pkg) {
   const tempApkPath = path.join(base, TEMP_APK_NAME);
   try {
     const pathOutput = await run(`${adb} shell pm path ${pkg}`);
-    const remoteLine = pathOutput
+    const lines = pathOutput
       .split(/\r?\n/)
       .map(line => line.trim())
-      .find(line => line.includes('base.apk'));
+      .filter(Boolean);
+    if (!lines.length) return null;
+    const remoteLine = lines.find(line => line.includes('base.apk')) || lines[0];
     if (!remoteLine) return null;
     const remotePath = remoteLine.startsWith('package:') ? remoteLine.slice('package:'.length).trim() : remoteLine;
     if (!remotePath) return null;
