@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('launcher', {
   mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
   activateAudio: () => ipcRenderer.invoke('activate-audio'),
   openSettings: () => ipcRenderer.invoke('open-settings'),
+  openShortcuts: () => ipcRenderer.invoke('open-shortcuts'),
+  closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),
   getGlobalSettings: () => ipcRenderer.invoke('get-global-settings'),
   updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings),
   resetAppCounts: () => ipcRenderer.invoke('reset-app-counts'),
