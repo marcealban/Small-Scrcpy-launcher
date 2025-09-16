@@ -70,7 +70,7 @@ function createSettingsWindow() {
   }
 
   settingsWindow = new BrowserWindow({
-    width: 440,
+    width: 556,
     height: 560,
     frame: false,
     resizable: false,
@@ -262,7 +262,7 @@ ipcMain.handle('mirror-screen', () => {
 ipcMain.handle('activate-audio', () => {
   const { mirrorBitRate } = getGlobalSettings();
   const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
-  let cmd = `${scrcpy} --no-video --no-control --stay-awake`;
+  let cmd = `${scrcpy} --no-video --no-control`;
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
