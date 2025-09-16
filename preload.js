@@ -19,5 +19,17 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = () => callback();
     ipcRenderer.on('reset-app-counts', subscription);
     return () => ipcRenderer.removeListener('reset-app-counts', subscription);
+  },
+  onPackageLabelStarted: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, pkg) => callback(pkg);
+    ipcRenderer.on('package-label-started', subscription);
+    return () => ipcRenderer.removeListener('package-label-started', subscription);
+  },
+  onPackageLabelUpdated: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, data) => callback(data);
+    ipcRenderer.on('package-label-updated', subscription);
+    return () => ipcRenderer.removeListener('package-label-updated', subscription);
   }
 });
