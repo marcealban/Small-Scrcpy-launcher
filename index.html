@@ -856,8 +856,8 @@
 <div id="contextMenuBackdrop" class="context-menu-backdrop"></div>
 
 <div id="contextMenu" class="context-menu">
-  <div data-action="vertical">📱 Iniciar vertical</div>
-  <div data-action="horizontal">📱 Iniciar horizontal</div>
+  <div data-action="vertical">▯ Iniciar vertical</div>
+  <div data-action="horizontal">▭ Iniciar horizontal</div>
   <div data-action="edit">✏️ Editar preferencias</div>
   <div data-action="reset">♻️ Resetear preferencias</div>
 </div>
@@ -891,10 +891,10 @@
     
     <div class="orientation-buttons">
       <button class="orientation-btn" id="horizontalBtn">
-        📱 Horizontal
+        ▭ Horizontal
       </button>
       <button class="orientation-btn" id="verticalBtn">
-        📱 Vertical
+        ▯ Vertical
       </button>
     </div>
 
@@ -1133,10 +1133,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (typeof launcher !== 'undefined') {
     closeBtn.addEventListener('click', () => launcher.close());
     mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
-    audioBtn.addEventListener('click', () => {
-      status.textContent = 'Iniciando solo audio...';
-      launcher.activateAudio();
-    });
+    audioBtn.addEventListener('click', () => launcher.activateAudio());
     if (typeof launcher.onAppCountsReset === 'function') {
       launcher.onAppCountsReset(() => {
         saveCounts({});
@@ -1144,10 +1141,6 @@ window.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'Contadores reiniciados.';
       });
     }
-  } else {
-    audioBtn.addEventListener('click', () => {
-      status.textContent = 'Modo demo: audio no disponible';
-    });
   }
 
   document.addEventListener('pointerdown', (e) => {
