@@ -22,7 +22,9 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
   mirrorBitRate: 10,
-  appBitRate: 8
+  appBitRate: 8,
+  turnScreenOffOnApps: false,
+  turnScreenOffOnMirror: false
 };
 
 function sanitizeBitRate(value) {
@@ -252,6 +254,12 @@ function sanitizeGlobalSettings(settings = {}) {
   if (typeof settings.closeOnVdClose === 'boolean') {
     sanitized.closeOnVdClose = settings.closeOnVdClose;
   }
+  if (typeof settings.turnScreenOffOnApps === 'boolean') {
+    sanitized.turnScreenOffOnApps = settings.turnScreenOffOnApps;
+  }
+  if (typeof settings.turnScreenOffOnMirror === 'boolean') {
+    sanitized.turnScreenOffOnMirror = settings.turnScreenOffOnMirror;
+  }
   const mirrorBitRate = sanitizeBitRate(settings.mirrorBitRate);
   if (mirrorBitRate !== undefined) {
     sanitized.mirrorBitRate = mirrorBitRate;
@@ -372,6 +380,9 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const appBitRate = Number(globalSettings.appBitRate);
   if (appBitRate) cmd += ` --video-bit-rate=${appBitRate}M`;
   if (resolution) cmd += ` --new-display=${resolution}/${density}`;
+  if (globalSettings.turnScreenOffOnApps) {
+    cmd += ' --turn-screen-off';
+  }
   cmd += ` --start-app=${pkg}`;
   run(cmd);
   return true;
@@ -390,10 +401,13 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 });
 
 ipcMain.handle('mirror-screen', () => {
-  const { mirrorBitRate } = getGlobalSettings();
-  const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  const settings = getGlobalSettings();
+  const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
   let cmd = `${scrcpy} --no-audio --stay-awake`;
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
+  if (settings.turnScreenOffOnMirror) {
+    cmd += ' --turn-screen-off';
+  }
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
 });
