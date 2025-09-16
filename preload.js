@@ -12,5 +12,12 @@ contextBridge.exposeInMainWorld('launcher', {
   activateAudio: () => ipcRenderer.invoke('activate-audio'),
   openSettings: () => ipcRenderer.invoke('open-settings'),
   getGlobalSettings: () => ipcRenderer.invoke('get-global-settings'),
-  updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings)
+  updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings),
+  resetAppCounts: () => ipcRenderer.invoke('reset-app-counts'),
+  onAppCountsReset: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = () => callback();
+    ipcRenderer.on('reset-app-counts', subscription);
+    return () => ipcRenderer.removeListener('reset-app-counts', subscription);
+  }
 });
