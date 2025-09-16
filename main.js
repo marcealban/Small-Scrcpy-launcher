@@ -8,6 +8,7 @@ const WINDOW_HEIGHT = 648;
 
 let mainWindow;
 let settingsWindow;
+let shortcutsWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
@@ -66,6 +67,10 @@ function createWindow() {
       settingsWindow.close();
       settingsWindow = null;
     }
+    if (shortcutsWindow) {
+      shortcutsWindow.close();
+      shortcutsWindow = null;
+    }
     mainWindow = null;
   });
 }
@@ -109,6 +114,47 @@ function createSettingsWindow() {
 
   settingsWindow.loadFile(path.join(__dirname, 'settings.html'));
   return settingsWindow;
+}
+
+function createShortcutsWindow() {
+  if (shortcutsWindow) {
+    if (shortcutsWindow.isMinimized()) shortcutsWindow.restore();
+    shortcutsWindow.focus();
+    return shortcutsWindow;
+  }
+
+  shortcutsWindow = new BrowserWindow({
+    width: 556,
+    height: 640,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    parent: mainWindow || undefined,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  shortcutsWindow.setMenuBarVisibility(false);
+
+  shortcutsWindow.once('ready-to-show', () => {
+    const [x, y] = shortcutsWindow.getPosition();
+    shortcutsWindow.setPosition(x - 7, y - 7);
+    shortcutsWindow.show();
+  });
+
+  shortcutsWindow.on('closed', () => {
+    shortcutsWindow = null;
+  });
+
+  shortcutsWindow.loadFile(path.join(__dirname, 'shortcuts.html'));
+  return shortcutsWindow;
 }
 
 app.whenReady().then(() => {
@@ -423,6 +469,18 @@ ipcMain.handle('activate-audio', () => {
 
 ipcMain.handle('open-settings', () => {
   createSettingsWindow();
+  return true;
+});
+
+ipcMain.handle('open-shortcuts', () => {
+  createShortcutsWindow();
+  return true;
+});
+
+ipcMain.handle('close-shortcuts', () => {
+  if (shortcutsWindow) {
+    shortcutsWindow.close();
+  }
   return true;
 });
 
