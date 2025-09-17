@@ -24,7 +24,7 @@
   }
 
   #window {
-    -webkit-app-region: drag;
+    -webkit-app-region: no-drag;
     background: rgba(32, 32, 32, 0.95);
     border-radius: 12px;
     border: 2px solid rgba(255, 255, 255, 0.15);
@@ -74,11 +74,18 @@
   }
 
   .header {
+    -webkit-app-region: drag;
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-size: 16px;
     font-weight: 600;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    background: rgba(32, 32, 32, 0.95);
   }
 
   #closeSettings {
@@ -178,6 +185,8 @@
   }
 
   .hint {
+    -webkit-app-region: no-drag;
+    user-select: text;
     font-size: 12px;
     opacity: 0.7;
     line-height: 1.4;
