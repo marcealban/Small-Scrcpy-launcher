@@ -1359,14 +1359,35 @@ window.addEventListener('DOMContentLoaded', () => {
     authorizing: 'Autorizando'
   };
 
+  const UNAUTHORIZED_ERROR_MESSAGE =
+    'Por favor verifique que la depuración USB se encuentre activada y que se haya autorizado la depuración desde este PC. En algunos dispositivos también podría requerir activar la opción depuración USB, (ajustes de seguridad).';
+  const OFFLINE_USB_MESSAGE = 'Dispositivo offline, por favor reconecte el cable USB.';
+  const OFFLINE_GENERIC_MESSAGE = 'El dispositivo se muestra como offline';
+
   const DEVICE_STATE_MESSAGES = {
-    unauthorized:
-      'Activa la depuración USB en el teléfono o tablet y autoriza la conexión desde este equipo cuando aparezca el aviso.',
-    offline:
-      'El dispositivo está offline. Revisa el cable USB, reinicia la depuración o desconecta y vuelve a conectar el dispositivo. También puedes reiniciar el servidor ADB con "adb kill-server".',
+    unauthorized: UNAUTHORIZED_ERROR_MESSAGE,
     authorizing:
       'Autoriza la depuración USB en el dispositivo para completar la conexión.'
   };
+
+  function getErrorMessage(error) {
+    if (!error) return '';
+    if (typeof error === 'string') return error;
+    if (typeof error.message === 'string') return error.message;
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return String(error);
+    }
+  }
+
+  function showStatusAndAlert(message, options = {}) {
+    const text = typeof message === 'string' ? message.trim() : '';
+    if (!text) return;
+    status.textContent = text;
+    if (options.alert === false) return;
+    alert(text);
+  }
 
   // Modal elements
   const appConfigModal = document.getElementById('appConfigModal');
@@ -1836,6 +1857,12 @@ window.addEventListener('DOMContentLoaded', () => {
   function getDeviceStateMessage(state, deviceId) {
     const normalized = (state || '').toLowerCase();
     if (!normalized) return '';
+    if (normalized === 'offline') {
+      if (typeof deviceId === 'string' && deviceId.includes(':')) {
+        return OFFLINE_GENERIC_MESSAGE;
+      }
+      return OFFLINE_USB_MESSAGE;
+    }
     if (DEVICE_STATE_MESSAGES[normalized]) {
       return DEVICE_STATE_MESSAGES[normalized];
     }
@@ -1855,6 +1882,162 @@ window.addEventListener('DOMContentLoaded', () => {
       return 'Conexión por Wi-Fi detectada.';
     }
     return '';
+  }
+
+  async function attemptRecoverOfflineWifiDevice(device, triggerElement) {
+    if (!device || typeof device.id !== 'string') {
+      showStatusAndAlert(OFFLINE_GENERIC_MESSAGE);
+      return;
+    }
+    const deviceId = device.id;
+    if (typeof launcher === 'undefined') {
+      showStatusAndAlert(OFFLINE_GENERIC_MESSAGE);
+      return;
+    }
+
+    if (triggerElement) {
+      triggerElement.disabled = true;
+    }
+
+    const log = [];
+    const appendLog = (value) => {
+      if (!value) return;
+      const text = typeof value === 'string' ? value.trim() : String(value);
+      if (text) log.push(text);
+    };
+
+    status.textContent = `Intentando reconectar ${deviceId}...`;
+
+    try {
+      if (typeof launcher.disconnectDevice === 'function') {
+        const disconnectOut = await launcher.disconnectDevice(deviceId);
+        appendLog(disconnectOut);
+      }
+    } catch (error) {
+      appendLog(getErrorMessage(error));
+    }
+
+    try {
+      if (typeof launcher.reconnectDevice === 'function') {
+        const reconnectOut = await launcher.reconnectDevice(deviceId);
+        appendLog(reconnectOut);
+      }
+    } catch (error) {
+      appendLog(getErrorMessage(error));
+    }
+
+    let refreshed = null;
+    try {
+      if (typeof launcher.refreshDevices === 'function') {
+        refreshed = await launcher.refreshDevices();
+        if (refreshed && typeof refreshed.output === 'string') {
+          appendLog(refreshed.output);
+        }
+      }
+    } catch (error) {
+      appendLog(getErrorMessage(error));
+    }
+
+    const combinedLog = log.filter(Boolean).join('\n');
+    if (combinedLog) {
+      status.textContent = combinedLog;
+    }
+
+    let updatedList = [];
+    if (refreshed && Array.isArray(refreshed.devices)) {
+      updatedList = normalizeDeviceList(refreshed.devices);
+    }
+
+    let updatedDevice = null;
+    if (updatedList.length) {
+      updatedDevice = updatedList.find(item => item.id === deviceId) || null;
+    }
+    if (!updatedDevice) {
+      updatedDevice = normalizeDeviceList([device]).find(item => item.id === deviceId) || null;
+    }
+
+    if (updatedDevice && (updatedDevice.state || '').toLowerCase() === 'device') {
+      if (triggerElement) {
+        triggerElement.disabled = false;
+      }
+      hideDeviceModal();
+      if (deviceId.includes(':')) {
+        const [ip = '', port = ''] = deviceId.split(':');
+        persistWifiAddress(ip, port);
+      }
+      const successMessage = combinedLog || `Dispositivo seleccionado: ${deviceId}`;
+      await activateDevice(deviceId, {
+        statusMessage: successMessage
+      });
+      return;
+    }
+
+    if (updatedList.length) {
+      showDeviceModal(updatedList);
+    }
+
+    const finalState = updatedDevice ? (updatedDevice.state || '').toLowerCase() : '';
+    if (finalState === 'unauthorized') {
+      showStatusAndAlert(UNAUTHORIZED_ERROR_MESSAGE);
+    } else if (finalState === 'offline') {
+      showStatusAndAlert(OFFLINE_GENERIC_MESSAGE);
+    } else if (updatedDevice && updatedDevice.raw) {
+      showStatusAndAlert(updatedDevice.raw);
+    } else if (combinedLog) {
+      showStatusAndAlert(combinedLog);
+    } else {
+      showStatusAndAlert(`No fue posible reconectar ${deviceId}.`);
+    }
+
+    if (triggerElement) {
+      triggerElement.disabled = false;
+    }
+  }
+
+  async function handleDeviceSelection(device, triggerElement) {
+    try {
+      if (!device || typeof device.id !== 'string') return;
+      const deviceId = device.id;
+      const state = (device.state || '').toLowerCase();
+
+      if (state === 'device') {
+        hideDeviceModal();
+        await activateDevice(deviceId, {
+          statusMessage: `Dispositivo seleccionado: ${deviceId}`
+        });
+        return;
+      }
+
+      if (state === 'offline') {
+        if (deviceId.includes(':')) {
+          await attemptRecoverOfflineWifiDevice(device, triggerElement);
+        } else {
+          showStatusAndAlert(OFFLINE_USB_MESSAGE);
+          if (triggerElement) triggerElement.disabled = false;
+        }
+        return;
+      }
+
+      if (state === 'unauthorized') {
+        showStatusAndAlert(UNAUTHORIZED_ERROR_MESSAGE);
+        if (triggerElement) triggerElement.disabled = false;
+        return;
+      }
+
+      const rawMessage = typeof device.raw === 'string' ? device.raw.trim() : '';
+      if (rawMessage) {
+        showStatusAndAlert(rawMessage);
+      } else {
+        const fallback = `${deviceId}${state ? ` ${state}` : ''}`.trim();
+        showStatusAndAlert(fallback || `Estado desconocido para ${deviceId}`);
+      }
+    } catch (error) {
+      showStatusAndAlert(getErrorMessage(error));
+    } finally {
+      if (triggerElement) {
+        triggerElement.disabled = false;
+      }
+    }
   }
 
   function hideDeviceModal() {
@@ -1915,17 +2098,9 @@ window.addEventListener('DOMContentLoaded', () => {
           option.appendChild(messageEl);
         }
 
-        option.addEventListener('click', async () => {
-          if (state === 'device') {
-            hideDeviceModal();
-            await activateDevice(deviceId, {
-              statusMessage: `Dispositivo seleccionado: ${deviceId}`
-            });
-          } else {
-            const warning = messageForState || `El dispositivo ${deviceId} no está listo.`;
-            status.textContent = warning;
-            alert(warning);
-          }
+        option.addEventListener('click', () => {
+          option.disabled = true;
+          handleDeviceSelection(device, option);
         });
 
         deviceList.appendChild(option);
@@ -2283,10 +2458,8 @@ window.addEventListener('DOMContentLoaded', () => {
         }
 
         retryModal.classList.remove('show');
-        const readyDevices = devices.filter(device => (device.state || '').toLowerCase() === 'device');
-
-        if (readyDevices.length === 1) {
-          const selected = readyDevices[0];
+        if (devices.length === 1 && (devices[0].state || '').toLowerCase() === 'device') {
+          const selected = devices[0];
           await activateDevice(selected.id, {
             preparingMessage: statusMessage,
             statusMessage: `Dispositivo seleccionado: ${selected.id}`
