@@ -166,6 +166,16 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+ipcMain.on('move-window', (event, deltaX, deltaY) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+  const [x, y] = win.getPosition();
+  const nextX = Math.round(x + deltaX);
+  const nextY = Math.round(y + deltaY);
+  win.setPosition(nextX, nextY);
+});
+
 function readPrefs() {
   if (!PREF_PATH) return {};
   try {
