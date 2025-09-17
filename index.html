@@ -1506,6 +1506,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   let currentAppPackage = '';
+  let currentAppName = '';
   let allPackages = [];
   let ascending = true;
   let frequentCollapsed = false;
@@ -1987,7 +1988,9 @@ window.addEventListener('DOMContentLoaded', () => {
       if (typeof launcher !== 'undefined') {
         const pref = await launcher.getPreferences(pkg);
         if (pref) {
-          launchApp(pkg, pref);
+          const prefConfig = typeof pref === 'object' && pref !== null ? { ...pref } : {};
+          prefConfig.appName = displayName;
+          launchApp(pkg, prefConfig);
         } else {
           openAppConfig(pkg, displayName);
         }
@@ -2014,6 +2017,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // Función para abrir configuración de app
   function openAppConfig(packageName, appName, pref = {}) {
     currentAppPackage = packageName;
+    currentAppName = appName || packageName;
     appConfigTitle.textContent = `Configurar ${appName}`;
     appConfigModal.classList.add('show');
 
@@ -2072,9 +2076,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const name = contextMenu.dataset.name;
     if (!action || !pkg) return;
     if (action === 'vertical') {
-      launchApp(pkg, { orientation: 'vertical' });
+      launchApp(pkg, { orientation: 'vertical', appName: name || pkg });
     } else if (action === 'horizontal') {
-      launchApp(pkg, { orientation: 'horizontal' });
+      launchApp(pkg, { orientation: 'horizontal', appName: name || pkg });
     } else if (action === 'edit') {
       const pref = typeof launcher !== 'undefined' ? await launcher.getPreferences(pkg) : {};
       openAppConfig(pkg, name, pref || {});
@@ -2091,7 +2095,8 @@ window.addEventListener('DOMContentLoaded', () => {
       orientation: 'horizontal',
       density: parseInt(densityInput.value) || undefined,
       saveForThis: saveForThisApp.checked,
-      saveForAll: saveForAllApps.checked
+      saveForAll: saveForAllApps.checked,
+      appName: currentAppName || currentAppPackage
     };
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
@@ -2102,7 +2107,8 @@ window.addEventListener('DOMContentLoaded', () => {
       orientation: 'vertical',
       density: parseInt(densityInput.value) || undefined,
       saveForThis: saveForThisApp.checked,
-      saveForAll: saveForAllApps.checked
+      saveForAll: saveForAllApps.checked,
+      appName: currentAppName || currentAppPackage
     };
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
@@ -2114,7 +2120,8 @@ window.addEventListener('DOMContentLoaded', () => {
       height: parseInt(heightInput.value) || null,
       density: parseInt(densityInput.value) || null,
       saveForThis: saveForThisApp.checked,
-      saveForAll: saveForAllApps.checked
+      saveForAll: saveForAllApps.checked,
+      appName: currentAppName || currentAppPackage
     };
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
@@ -2143,6 +2150,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  function getAppDisplayName(packageName) {
+    const match = allPackages.find(app => app.package === packageName);
+    if (match && match.name) {
+      return match.name;
+    }
+    return packageName;
+  }
+
   // Función para lanzar app
   function launchApp(packageName, config = {}) {
     console.log('Launching app:', packageName, config);
@@ -2152,11 +2167,20 @@ window.addEventListener('DOMContentLoaded', () => {
     saveCounts(counts);
     renderLists(allPackages);
 
-    if (typeof launcher !== 'undefined') {
-      launcher.launchApp(packageName, config);
+    const providedName = typeof config.appName === 'string' ? config.appName.trim() : '';
+    const finalAppName = providedName || getAppDisplayName(packageName);
+    const payload = { ...config };
+    if (finalAppName) {
+      payload.appName = finalAppName;
+    } else {
+      delete payload.appName;
     }
 
-    status.textContent = `Abriendo ${packageName}...`;
+    if (typeof launcher !== 'undefined') {
+      launcher.launchApp(packageName, payload);
+    }
+
+    status.textContent = `Abriendo ${finalAppName || packageName}...`;
   }
 
   async function fetchAndRenderPackages(deviceId) {
