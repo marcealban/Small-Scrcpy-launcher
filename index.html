@@ -2159,9 +2159,9 @@ window.addEventListener('DOMContentLoaded', () => {
     status.textContent = `Abriendo ${packageName}...`;
   }
 
-  async function fetchAndRenderPackages() {
+  async function fetchAndRenderPackages(deviceId) {
     if (typeof launcher === 'undefined' || typeof launcher.listPackages !== 'function') return;
-    const packages = await launcher.listPackages();
+    const packages = await launcher.listPackages(deviceId);
     allPackages = packages.map(app => ({ ...app, processing: false }));
     applyPendingPackageEvents();
     renderLists(allPackages);
@@ -2179,7 +2179,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (typeof launcher.setCurrentDevice === 'function') {
         await launcher.setCurrentDevice(selectedDevice);
       }
-      await fetchAndRenderPackages();
+      await fetchAndRenderPackages(selectedDevice);
       const finalMessage = options.statusMessage || `Dispositivo seleccionado: ${selectedDevice}`;
       if (finalMessage) {
         status.textContent = finalMessage;
