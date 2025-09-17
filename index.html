@@ -311,23 +311,33 @@
     margin-bottom: 0;
   }
   
-  li { 
-    padding: 8px; 
-    border-radius: 6px; 
-    cursor: pointer; 
-    -webkit-app-region: no-drag;
+  .app-item {
+    border-radius: 6px;
+    display: flex;
+    align-items: stretch;
     transition: background 0.2s ease;
-    font-size: 14px;
+    -webkit-app-region: drag;
+  }
+
+  .app-item-content {
+    flex: 1;
     display: flex;
     align-items: center;
     gap: 10px;
-  }
-  
-  li:hover { 
-    background: rgba(255, 255, 255, 0.1); 
+    padding: 8px;
+    border-radius: inherit;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.2s ease;
+    -webkit-app-region: no-drag;
   }
 
-  li::before {
+  .app-item:hover .app-item-content,
+  .app-item-content:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .app-item-content::before {
     content: '📱';
     font-size: 16px;
     width: 24px;
@@ -1484,19 +1494,23 @@ window.addEventListener('DOMContentLoaded', () => {
     li.setAttribute('data-package', pkg);
     li.dataset.search = `${displayName} ${pkg}`.toLowerCase();
 
+    const content = document.createElement('div');
+    content.className = 'app-item-content';
+    li.appendChild(content);
+
     if (app.processing) {
       const spinner = document.createElement('span');
       spinner.className = 'loading-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      li.appendChild(spinner);
+      content.appendChild(spinner);
     }
 
     const nameSpan = document.createElement('span');
     nameSpan.className = 'app-label';
     nameSpan.textContent = displayName;
-    li.appendChild(nameSpan);
+    content.appendChild(nameSpan);
 
-    li.addEventListener('click', async () => {
+    const handleItemClick = async () => {
       if (typeof launcher !== 'undefined') {
         const pref = await launcher.getPreferences(pkg);
         if (pref) {
@@ -1507,8 +1521,10 @@ window.addEventListener('DOMContentLoaded', () => {
       } else {
         openAppConfig(pkg, displayName);
       }
-    });
-    li.addEventListener('contextmenu', (e) => {
+    };
+
+    content.addEventListener('click', handleItemClick);
+    content.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       showContextMenu(pkg, displayName, e.clientX, e.clientY);
     });
