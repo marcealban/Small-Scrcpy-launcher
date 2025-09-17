@@ -40,6 +40,18 @@ function sanitizeBitRate(value) {
   return int;
 }
 
+function buildWindowTitleArg(title) {
+  if (typeof title !== 'string') return '';
+  const normalized = title.trim().replace(/\s+/g, ' ');
+  if (!normalized) return '';
+  if (process.platform === 'win32') {
+    const escaped = normalized.replace(/"/g, '""');
+    return ` --window-title="${escaped}"`;
+  }
+  const escaped = normalized.replace(/(["\\\$`])/g, '\\$1');
+  return ` --window-title="${escaped}"`;
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
@@ -437,6 +449,7 @@ ipcMain.handle('list-packages', async (_event, deviceId) => {
 });
 
 ipcMain.handle('launch-app', async (event, pkg, config) => {
+  config = config && typeof config === 'object' ? config : {};
   const prefs = readPrefs();
   const globalSettings = extractGlobalSettings(prefs);
   if (config.saveForThis) {
@@ -482,6 +495,12 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
     cmd += ' --turn-screen-off';
   }
   cmd += ` --start-app=${pkg}`;
+  const rawWindowTitle =
+    (typeof config.appName === 'string' && config.appName.trim()) || getCachedLabel(pkg) || pkg;
+  const windowTitleArg = buildWindowTitleArg(rawWindowTitle);
+  if (windowTitleArg) {
+    cmd += windowTitleArg;
+  }
   run(cmd);
   return true;
 });
