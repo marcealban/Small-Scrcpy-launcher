@@ -152,6 +152,7 @@
     -webkit-user-select: none;
     user-select: none;
     cursor: default;
+    white-space: pre-line;
   }
 
   .wifi-section {
@@ -579,13 +580,84 @@
     text-align: left;
     transition: all 0.2s ease;
     -webkit-app-region: no-drag;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    line-height: 1.4;
   }
 
   .device-option:hover,
   .device-option:focus-visible {
-    background: rgba(255, 255, 255, 0.18);
-    border-color: rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
     outline: none;
+  }
+
+  .device-option-header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .device-id {
+    font-family: 'Consolas', 'Fira Code', 'Courier New', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    word-break: break-all;
+  }
+
+  .device-state-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .device-state-device {
+    border-color: rgba(0, 200, 83, 0.4);
+    background: rgba(0, 200, 83, 0.2);
+    color: #a3ffcc;
+  }
+
+  .device-state-unauthorized {
+    border-color: rgba(255, 152, 0, 0.45);
+    background: rgba(255, 152, 0, 0.2);
+    color: #ffddb0;
+  }
+
+  .device-state-offline {
+    border-color: rgba(244, 67, 54, 0.5);
+    background: rgba(244, 67, 54, 0.22);
+    color: #ffb6b0;
+  }
+
+  .device-state-authorizing {
+    border-color: rgba(33, 150, 243, 0.45);
+    background: rgba(33, 150, 243, 0.2);
+    color: #b8e0ff;
+  }
+
+  .device-state-unknown {
+    border-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .device-details {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .device-state-message {
+    font-size: 12px;
+    color: rgba(255, 204, 128, 0.95);
   }
 
   .device-empty {
@@ -1280,6 +1352,22 @@ window.addEventListener('DOMContentLoaded', () => {
   const deviceModalClose = document.getElementById('deviceModalClose');
   const deviceList = document.getElementById('deviceList');
 
+  const DEVICE_STATE_LABELS = {
+    device: 'Disponible',
+    unauthorized: 'No autorizado',
+    offline: 'Offline',
+    authorizing: 'Autorizando'
+  };
+
+  const DEVICE_STATE_MESSAGES = {
+    unauthorized:
+      'Activa la depuración USB en el teléfono o tablet y autoriza la conexión desde este equipo cuando aparezca el aviso.',
+    offline:
+      'El dispositivo está offline. Revisa el cable USB, reinicia la depuración o desconecta y vuelve a conectar el dispositivo. También puedes reiniciar el servidor ADB con "adb kill-server".',
+    authorizing:
+      'Autoriza la depuración USB en el dispositivo para completar la conexión.'
+  };
+
   // Modal elements
   const appConfigModal = document.getElementById('appConfigModal');
   const modalClose = document.getElementById('modalClose');
@@ -1648,6 +1736,7 @@ window.addEventListener('DOMContentLoaded', () => {
         port: typeof port === 'string' ? port : ''
       };
       localStorage.setItem(LAST_WIFI_STORAGE_KEY, JSON.stringify(payload));
+      applyStoredWifiAddress();
     } catch {
       /* noop */
     }
@@ -1694,6 +1783,79 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function normalizeDeviceList(devices) {
+    if (!Array.isArray(devices)) return [];
+    const map = new Map();
+    devices.forEach(entry => {
+      let normalized = null;
+      if (typeof entry === 'string') {
+        const trimmed = entry.trim();
+        if (!trimmed) return;
+        normalized = {
+          id: trimmed,
+          state: 'device',
+          details: '',
+          raw: trimmed
+        };
+      } else if (entry && typeof entry === 'object') {
+        const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+        if (!id) return;
+        const state = typeof entry.state === 'string' ? entry.state.trim().toLowerCase() : '';
+        const details = typeof entry.details === 'string' ? entry.details.trim() : '';
+        const raw = typeof entry.raw === 'string' ? entry.raw : '';
+        normalized = { id, state, details, raw };
+      }
+      if (!normalized) return;
+      if (map.has(normalized.id)) {
+        const current = map.get(normalized.id);
+        if (!current.state && normalized.state) current.state = normalized.state;
+        if (!current.details && normalized.details) current.details = normalized.details;
+        if (!current.raw && normalized.raw) current.raw = normalized.raw;
+      } else {
+        map.set(normalized.id, normalized);
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getDeviceStateLabel(state) {
+    const normalized = (state || '').toLowerCase();
+    if (!normalized) return 'Desconocido';
+    return DEVICE_STATE_LABELS[normalized] || state || 'Desconocido';
+  }
+
+  function getDeviceStateClass(state) {
+    const normalized = (state || '').toLowerCase();
+    if (['device', 'unauthorized', 'offline', 'authorizing'].includes(normalized)) {
+      return `device-state-${normalized}`;
+    }
+    return 'device-state-unknown';
+  }
+
+  function getDeviceStateMessage(state, deviceId) {
+    const normalized = (state || '').toLowerCase();
+    if (!normalized) return '';
+    if (DEVICE_STATE_MESSAGES[normalized]) {
+      return DEVICE_STATE_MESSAGES[normalized];
+    }
+    if (normalized === 'device') {
+      return '';
+    }
+    const label = getDeviceStateLabel(state);
+    const subject = deviceId ? `El dispositivo ${deviceId}` : 'El dispositivo seleccionado';
+    return `${subject} está en estado "${label}" reportado por ADB.`;
+  }
+
+  function getDeviceConnectionDetails(device) {
+    if (!device || typeof device !== 'object') return '';
+    if (device.details) return device.details;
+    const id = typeof device.id === 'string' ? device.id : '';
+    if (id && id.includes(':')) {
+      return 'Conexión por Wi-Fi detectada.';
+    }
+    return '';
+  }
+
   function hideDeviceModal() {
     if (!deviceModal) return;
     deviceModal.classList.remove('show');
@@ -1706,28 +1868,67 @@ window.addEventListener('DOMContentLoaded', () => {
   function showDeviceModal(devices = []) {
     if (!deviceModal || !deviceList) return;
     deviceList.innerHTML = '';
-    const normalized = Array.isArray(devices)
-      ? devices.map(device => (typeof device === 'string' ? device.trim() : '')).filter(Boolean)
-      : [];
-    const uniqueDevices = Array.from(new Set(normalized));
+    const normalizedDevices = normalizeDeviceList(devices);
 
-    uniqueDevices.forEach(deviceId => {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.className = 'device-option';
-      option.textContent = deviceId;
-      option.addEventListener('click', async () => {
-        hideDeviceModal();
-        await activateDevice(deviceId);
-      });
-      deviceList.appendChild(option);
-    });
-
-    if (deviceList.children.length === 0) {
+    if (normalizedDevices.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'device-empty';
       empty.textContent = 'No hay dispositivos disponibles.';
       deviceList.appendChild(empty);
+    } else {
+      normalizedDevices.forEach(device => {
+        const deviceId = device.id;
+        const state = (device.state || '').toLowerCase();
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'device-option';
+
+        const header = document.createElement('div');
+        header.className = 'device-option-header';
+
+        const idSpan = document.createElement('span');
+        idSpan.className = 'device-id';
+        idSpan.textContent = deviceId;
+        header.appendChild(idSpan);
+
+        const stateSpan = document.createElement('span');
+        stateSpan.className = `device-state-tag ${getDeviceStateClass(state)}`;
+        stateSpan.textContent = getDeviceStateLabel(state);
+        header.appendChild(stateSpan);
+
+        option.appendChild(header);
+
+        const connectionInfo = getDeviceConnectionDetails(device);
+        if (connectionInfo) {
+          const detailsEl = document.createElement('div');
+          detailsEl.className = 'device-details';
+          detailsEl.textContent = connectionInfo;
+          option.appendChild(detailsEl);
+        }
+
+        const messageForState = getDeviceStateMessage(state, deviceId);
+        if (messageForState) {
+          const messageEl = document.createElement('div');
+          messageEl.className = 'device-state-message';
+          messageEl.textContent = messageForState;
+          option.appendChild(messageEl);
+        }
+
+        option.addEventListener('click', async () => {
+          if (state === 'device') {
+            hideDeviceModal();
+            await activateDevice(deviceId, {
+              statusMessage: `Dispositivo seleccionado: ${deviceId}`
+            });
+          } else {
+            const warning = messageForState || `El dispositivo ${deviceId} no está listo.`;
+            status.textContent = warning;
+            alert(warning);
+          }
+        });
+
+        deviceList.appendChild(option);
+      });
     }
 
     deviceModal.classList.add('show');
@@ -2045,12 +2246,12 @@ window.addEventListener('DOMContentLoaded', () => {
       try {
         const result = await launcher.connect();
         const output = result && typeof result.output === 'string' ? result.output.trim() : '';
-        const devices = result && Array.isArray(result.devices) ? result.devices : [];
-        if (output) {
-          status.textContent = output;
-        } else {
-          status.textContent = 'Conexión completada.';
+        let statusMessage = output || 'Conexión completada.';
+        if (statusMessage) {
+          status.textContent = statusMessage;
         }
+
+        const devices = normalizeDeviceList(result && Array.isArray(result.devices) ? result.devices : []);
 
         if (devices.length === 0) {
           retryModal.classList.add('show');
@@ -2058,17 +2259,20 @@ window.addEventListener('DOMContentLoaded', () => {
         }
 
         retryModal.classList.remove('show');
-        const normalizedDevices = devices
-          .map(device => (typeof device === 'string' ? device.trim() : ''))
-          .filter(Boolean);
+        const readyDevices = devices.filter(device => (device.state || '').toLowerCase() === 'device');
 
-        if (normalizedDevices.length === 1) {
-          await activateDevice(normalizedDevices[0]);
+        if (readyDevices.length === 1) {
+          const selected = readyDevices[0];
+          await activateDevice(selected.id, {
+            preparingMessage: statusMessage,
+            statusMessage: `Dispositivo seleccionado: ${selected.id}`
+          });
           return;
         }
 
-        showDeviceModal(normalizedDevices);
-        status.textContent = 'Selecciona un dispositivo para continuar.';
+        showDeviceModal(devices);
+        const guidance = 'Selecciona un dispositivo para continuar.';
+        status.textContent = statusMessage ? `${statusMessage}\n${guidance}` : guidance;
       } catch (error) {
         const message = error && typeof error.message === 'string' ? error.message : String(error);
         status.textContent = message;

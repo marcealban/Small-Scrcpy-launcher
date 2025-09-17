@@ -362,9 +362,29 @@ ipcMain.handle('minimize', () => {
 
 ipcMain.handle('connect', async () => {
   const output = await run(`${adb} devices`);
-  const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
-  const devices = lines.filter(l => l.endsWith('device')).map(l => l.split('\t')[0]);
-  currentDevice = devices.length === 1 ? devices[0] : '';
+  const lines = output.split(/\r?\n/).slice(1).map(line => line.trim()).filter(Boolean);
+  const devices = lines
+    .map(line => {
+      const parts = line.split(/\s+/).filter(Boolean);
+      if (!parts.length) {
+        return null;
+      }
+      const id = parts.shift() || '';
+      if (!id) {
+        return null;
+      }
+      const state = (parts.shift() || '').toLowerCase();
+      const details = parts.join(' ');
+      return {
+        id,
+        state,
+        details,
+        raw: line
+      };
+    })
+    .filter(Boolean);
+  const connectedDevices = devices.filter(device => device.state === 'device');
+  currentDevice = connectedDevices.length === 1 ? connectedDevices[0].id : '';
   return { output, devices };
 });
 
