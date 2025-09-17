@@ -216,6 +216,12 @@ function rememberAppLabel(pkg, label) {
   persistAppLabels(labels);
 }
 
+function buildAdbCommand(args) {
+  const device = typeof currentDevice === 'string' ? currentDevice.trim() : '';
+  const deviceArgs = device ? ` -s ${device}` : '';
+  return `${adb}${deviceArgs} ${args}`;
+}
+
 function queueAppLabels(packages = []) {
   const labels = getAppLabelCache();
   packages.forEach(pkg => {
@@ -262,7 +268,7 @@ async function processLabelQueue() {
 async function extractLabelForPackage(pkg) {
   const tempApkPath = path.join(base, TEMP_APK_NAME);
   try {
-    const pathOutput = await run(`${adb} shell pm path ${pkg}`);
+    const pathOutput = await run(buildAdbCommand(`shell pm path ${pkg}`));
     const lines = pathOutput
       .split(/\r?\n/)
       .map(line => line.trim())
@@ -279,7 +285,7 @@ async function extractLabelForPackage(pkg) {
       // ignore
     }
 
-    await run(`${adb} pull "${remotePath}" "${TEMP_APK_NAME}"`);
+    await run(buildAdbCommand(`pull "${remotePath}" "${TEMP_APK_NAME}"`));
     if (!fs.existsSync(tempApkPath)) return null;
 
     const dumpOutput = await run(`${aapt2} dump badging "${TEMP_APK_NAME}"`);
@@ -402,8 +408,9 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
 });
 
 ipcMain.handle('list-packages', async () => {
+  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"');
   const cmd =
-    `${adb} shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief" | ` +
+    `${adbShell} | ` +
     `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
   const out = await run(cmd);
   const packages = out
