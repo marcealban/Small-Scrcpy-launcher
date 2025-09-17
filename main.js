@@ -216,9 +216,10 @@ function rememberAppLabel(pkg, label) {
   persistAppLabels(labels);
 }
 
-function buildAdbCommand(args) {
-  const device = typeof currentDevice === 'string' ? currentDevice.trim() : '';
-  const deviceArgs = device ? ` -s ${device}` : '';
+function buildAdbCommand(args, deviceOverride) {
+  const override = typeof deviceOverride === 'string' ? deviceOverride.trim() : '';
+  const activeDevice = override || (typeof currentDevice === 'string' ? currentDevice.trim() : '');
+  const deviceArgs = activeDevice ? ` -s ${activeDevice}` : '';
   return `${adb}${deviceArgs} ${args}`;
 }
 
@@ -407,8 +408,9 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
   return await run(`${adb} connect ${ip}:${port}`);
 });
 
-ipcMain.handle('list-packages', async () => {
-  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"');
+ipcMain.handle('list-packages', async (_event, deviceId) => {
+  const override = typeof deviceId === 'string' ? deviceId.trim() : '';
+  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"', override);
   const cmd =
     `${adbShell} | ` +
     `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
