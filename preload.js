@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('launcher', {
   close: () => ipcRenderer.invoke('close'),
   minimize: () => ipcRenderer.invoke('minimize'),
   connect: () => ipcRenderer.invoke('connect'),
+  setCurrentDevice: (deviceId) => ipcRenderer.invoke('set-current-device', deviceId),
   connectWifi: (ip, port) => ipcRenderer.invoke('connect-wifi', ip, port),
   listPackages: () => ipcRenderer.invoke('list-packages'),
   launchApp: (pkg, config) => ipcRenderer.invoke('launch-app', pkg, config),
