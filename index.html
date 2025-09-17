@@ -1219,6 +1219,124 @@ window.addEventListener('DOMContentLoaded', () => {
   const shortcutsBtn = document.getElementById('shortcutsBtn');
   const shortcutsModalClose = document.getElementById('shortcutsModalClose');
 
+  const windowElement = document.getElementById('window');
+  const DRAG_THRESHOLD = 2;
+  const dragExemptSelectors = [
+    'button',
+    'input',
+    'textarea',
+    'select',
+    'a',
+    '.window-control',
+    '.context-menu',
+    '.modal-content',
+    '.retry-content',
+    '.orientation-btn',
+    '.settings-btn',
+    '.search-container',
+    '.wifi-section',
+    '.section-header',
+    '.shortcuts-content',
+    '.checkbox-option',
+    '.resolution-inputs',
+    '.top-btns',
+    '.bottom-section',
+    '.retry-modal button'
+  ].join(', ');
+  let isTrackingWindowDrag = false;
+  let dragInitiated = false;
+  let startDragScreenX = 0;
+  let startDragScreenY = 0;
+  let lastDragScreenX = 0;
+  let lastDragScreenY = 0;
+  let previousUserSelect = '';
+  let suppressNextClick = false;
+  let suppressClickTimeoutId = null;
+
+  const canMoveWindow = () => typeof launcher !== 'undefined' && typeof launcher.moveWindow === 'function';
+
+  function shouldSkipWindowDrag(target) {
+    if (!windowElement) return true;
+    const element = target instanceof Element ? target : target && target.parentElement;
+    if (!element) return true;
+    if (!windowElement.contains(element)) return true;
+    if (element.closest(dragExemptSelectors)) return true;
+    return false;
+  }
+
+  const handleWindowDragMove = (event) => {
+    if (!isTrackingWindowDrag) return;
+    if (!canMoveWindow()) {
+      stopWindowDrag();
+      return;
+    }
+
+    const deltaX = event.screenX - lastDragScreenX;
+    const deltaY = event.screenY - lastDragScreenY;
+
+    if (!dragInitiated) {
+      const totalDeltaX = event.screenX - startDragScreenX;
+      const totalDeltaY = event.screenY - startDragScreenY;
+      if (Math.abs(totalDeltaX) < DRAG_THRESHOLD && Math.abs(totalDeltaY) < DRAG_THRESHOLD) {
+        return;
+      }
+      dragInitiated = true;
+    }
+
+    if (deltaX === 0 && deltaY === 0) return;
+    lastDragScreenX = event.screenX;
+    lastDragScreenY = event.screenY;
+    launcher.moveWindow(deltaX, deltaY);
+  };
+
+  const stopWindowDrag = () => {
+    if (!isTrackingWindowDrag) return;
+    isTrackingWindowDrag = false;
+    window.removeEventListener('mousemove', handleWindowDragMove);
+    window.removeEventListener('mouseup', stopWindowDrag);
+    window.removeEventListener('blur', stopWindowDrag);
+    document.removeEventListener('mouseleave', stopWindowDrag);
+    if (document.body) {
+      document.body.style.userSelect = previousUserSelect;
+    }
+    previousUserSelect = '';
+    if (dragInitiated) {
+      if (suppressClickTimeoutId) {
+        clearTimeout(suppressClickTimeoutId);
+      }
+      suppressNextClick = true;
+      suppressClickTimeoutId = window.setTimeout(() => {
+        suppressNextClick = false;
+        suppressClickTimeoutId = null;
+      }, 120);
+    }
+    dragInitiated = false;
+  };
+
+  if (windowElement) {
+    windowElement.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return;
+      if (!canMoveWindow()) return;
+      if (shouldSkipWindowDrag(event.target)) return;
+      if (isTrackingWindowDrag) return;
+      isTrackingWindowDrag = true;
+      dragInitiated = false;
+      startDragScreenX = event.screenX;
+      startDragScreenY = event.screenY;
+      lastDragScreenX = event.screenX;
+      lastDragScreenY = event.screenY;
+      previousUserSelect = document.body ? (document.body.style.userSelect || '') : '';
+      if (document.body) {
+        document.body.style.userSelect = 'none';
+      }
+      window.addEventListener('mousemove', handleWindowDragMove);
+      window.addEventListener('mouseup', stopWindowDrag);
+      window.addEventListener('blur', stopWindowDrag);
+      document.addEventListener('mouseleave', stopWindowDrag);
+      event.preventDefault();
+    });
+  }
+
   let currentAppPackage = '';
   let allPackages = [];
   let ascending = true;
@@ -1523,7 +1641,14 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     };
 
-    content.addEventListener('click', handleItemClick);
+    content.addEventListener('click', (event) => {
+      if (suppressNextClick) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      handleItemClick();
+    });
     content.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       showContextMenu(pkg, displayName, e.clientX, e.clientY);

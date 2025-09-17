@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('reset-app-counts', subscription);
     return () => ipcRenderer.removeListener('reset-app-counts', subscription);
   },
+  moveWindow: (deltaX, deltaY) => {
+    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+    ipcRenderer.send('move-window', deltaX, deltaY);
+  },
   onPackageLabelStarted: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const subscription = (_event, pkg) => callback(pkg);
