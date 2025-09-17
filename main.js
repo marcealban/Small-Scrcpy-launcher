@@ -346,6 +346,10 @@ ipcMain.handle('close', () => {
   if (mainWindow) mainWindow.close();
 });
 
+ipcMain.handle('minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+
 ipcMain.handle('connect', async () => {
   const output = await run(`${adb} devices`);
   const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
