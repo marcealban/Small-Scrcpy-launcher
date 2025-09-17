@@ -36,7 +36,6 @@
     height: calc(100vh - 48px);
     min-height: calc(100vh - 48px);
     max-height: calc(100vh - 48px);
-    padding: 24px;
     box-sizing: border-box;
     border-radius: 12px;
     border: 2px solid rgba(255, 255, 255, 0.15);
@@ -45,37 +44,27 @@
                 0 0 0 1px rgba(255, 255, 255, 0.1);
     display: flex;
     flex-direction: column;
-    gap: 20px;
     overflow: hidden;
     animation: fadeIn 0.25s ease-out;
   }
 
-  .header {
+  .window-controls {
+    position: absolute;
+    top: 14px;
+    right: 16px;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    font-size: 18px;
-    font-weight: 600;
-    -webkit-user-select: none;
-    user-select: none;
+    gap: 8px;
+    -webkit-app-region: no-drag;
+    z-index: 2;
   }
 
-  .header-title {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    color: #fff;
-    pointer-events: none;
-  }
-
-  #closeShortcuts {
+  .window-control {
     width: 32px;
     height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
@@ -87,112 +76,248 @@
     padding: 0;
   }
 
-  #closeShortcuts:hover {
+  .window-control:hover,
+  .window-control:focus-visible {
     background: rgba(255, 255, 255, 0.2);
     border-color: rgba(255, 255, 255, 0.3);
   }
 
-  #closeShortcuts:focus-visible {
+  .window-control:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.35);
     outline-offset: 2px;
   }
 
-  .note {
+  .header {
+    background: linear-gradient(135deg, rgba(0, 120, 212, 0.25) 0%, rgba(32, 32, 32, 0.95) 100%);
+    color: #f7fafc;
+    padding: 24px 30px 20px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .header h1 {
+    font-size: 2em;
+    font-weight: 300;
+    margin: 0;
+    letter-spacing: 0.01em;
+  }
+
+  .header .subtitle {
+    display: none;
+  }
+
+  .mod-note {
     -webkit-app-region: no-drag;
-    background: rgba(0, 120, 212, 0.2);
-    border: 1px solid rgba(0, 120, 212, 0.4);
-    border-radius: 8px;
-    padding: 12px;
+    background: rgba(0, 120, 212, 0.18);
+    border-left: 4px solid #63b3ed;
+    padding: 18px 26px;
+    margin: 0;
     font-size: 13px;
-    line-height: 1.5;
+    line-height: 1.6;
+    color: rgba(226, 232, 240, 0.92);
+  }
+
+  .mod-note strong {
+    color: #63b3ed;
+    font-weight: 600;
+  }
+
+  .note-key {
+    display: inline-block;
+    padding: 2px 8px;
+    margin-left: 4px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    font-weight: 600;
+    color: #f7fafc;
   }
 
   .content {
     -webkit-app-region: no-drag;
     flex: 1;
     overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    padding-right: 6px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.3) rgba(255, 255, 255, 0.1);
+    overflow-x: hidden;
   }
 
   .content::-webkit-scrollbar {
-    width: 8px;
+    width: 10px;
   }
 
   .content::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
   }
 
   .content::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.3);
-    border-radius: 4px;
+    background: linear-gradient(135deg, rgba(0, 120, 212, 0.6) 0%, rgba(0, 120, 212, 0.35) 100%);
+    border-radius: 6px;
   }
 
   .content::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.4);
+    background: linear-gradient(135deg, rgba(0, 120, 212, 0.75) 0%, rgba(0, 120, 212, 0.45) 100%);
   }
 
-  .shortcuts-section {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  .content {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 120, 212, 0.55) rgba(255, 255, 255, 0.08);
   }
 
-  .shortcuts-section h3 {
-    font-size: 16px;
-    font-weight: 600;
-    color: #0078d4;
+  .section {
     margin: 0;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid rgba(74, 85, 104, 0.6);
+  }
+
+  .section:last-child {
+    border-bottom: none;
+  }
+
+  .section-header {
+    background: linear-gradient(135deg, rgba(74, 85, 104, 0.85) 0%, rgba(32, 32, 32, 0.94) 100%);
+    padding: 20px 30px;
+    border-bottom: 1px solid rgba(74, 85, 104, 0.6);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 15px;
+  }
+
+  .section-icon {
+    font-size: 1.8em;
+  }
+
+  .section-title {
+    font-size: 1.4em;
+    font-weight: 600;
+    color: #f7fafc;
+  }
+
+  .section-description {
+    font-size: 0.9em;
+    color: rgba(226, 232, 240, 0.7);
+    margin-top: 6px;
+  }
+
+  .shortcuts-grid {
+    padding: 30px;
   }
 
   .shortcut-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 15px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    gap: 16px;
+    padding: 15px 0;
+    border-bottom: 1px solid rgba(74, 85, 104, 0.6);
+    transition: background-color 0.2s ease;
   }
 
   .shortcut-item:last-child {
     border-bottom: none;
   }
 
+  .shortcut-item:hover {
+    background-color: rgba(74, 85, 104, 0.5);
+    margin: 0 -30px;
+    padding-left: 30px;
+    padding-right: 30px;
+  }
+
+  .shortcut-action {
+    flex: 1;
+    font-size: 1em;
+    color: rgba(226, 232, 240, 0.95);
+  }
+
   .shortcut-keys {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 6px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 50%;
+  }
+
+  .key {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.2) 100%);
+    color: #f7fafc;
     padding: 4px 8px;
-    font-family: 'Consolas', 'Monaco', monospace;
+    border-radius: 6px;
+    font-size: 0.85em;
+    font-weight: 600;
+    min-width: 30px;
+    text-align: center;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  }
+
+  .key.primary {
+    background: linear-gradient(135deg, rgba(0, 120, 212, 0.85) 0%, rgba(0, 120, 212, 0.6) 100%);
+  }
+
+  .key.secondary {
+    background: linear-gradient(135deg, rgba(80, 122, 196, 0.85) 0%, rgba(60, 94, 160, 0.6) 100%);
+  }
+
+  .key-separator {
+    color: rgba(226, 232, 240, 0.7);
+    font-weight: 700;
+    padding: 0 4px;
+  }
+
+  .mouse-action {
+    background: linear-gradient(135deg, rgba(0, 153, 188, 0.85) 0%, rgba(0, 108, 158, 0.6) 100%);
+    color: #f7fafc;
+    padding: 4px 12px;
+    border-radius: 999px;
     font-size: 12px;
     font-weight: 600;
-    color: #ffd700;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
     white-space: nowrap;
-    min-width: 120px;
-    text-align: center;
-    flex-shrink: 0;
   }
 
-  .shortcut-desc {
-    flex: 1;
-    font-size: 13px;
-    color: rgba(255, 255, 255, 0.9);
-    line-height: 1.4;
+  .important-note {
+    -webkit-app-region: no-drag;
+    background: linear-gradient(135deg, rgba(74, 85, 104, 0.85) 0%, rgba(45, 55, 72, 0.95) 100%);
+    border: 1px solid #63b3ed;
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin: 20px 30px;
+    font-size: 0.9em;
+    color: #e2e8f0;
   }
 
-  .secondary-note {
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+  .important-note .note-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: #63b3ed;
+    margin-bottom: 6px;
+  }
+
+  .important-note p {
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 620px) {
+    body {
+      padding: 16px;
+    }
+
+    #window {
+      width: 100%;
+      min-width: auto;
+      max-width: 100%;
+    }
+
+    .shortcut-item {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .shortcut-keys {
+      max-width: 100%;
+      justify-content: flex-start;
+    }
   }
 
   @keyframes fadeIn {
@@ -203,150 +328,317 @@
 </head>
 <body>
   <div id="window">
-    <div class="header">
-      <h1 class="header-title">⌨️ Atajos de Teclado SCRCPY</h1>
-      <button type="button" id="closeShortcuts" aria-label="Cerrar ventana de atajos">✖</button>
+    <div class="window-controls">
+      <button type="button" id="closeShortcuts" class="window-control" aria-label="Cerrar ventana de atajos">✖</button>
     </div>
 
-    <div class="note">
-      <strong>Nota:</strong> "Alt Izq" es la tecla modificadora principal para todos los atajos
+    <div class="header">
+      <h1>⌨️ Atajos</h1>
+      <div class="subtitle">Guía completa de atajos de teclado y mouse para scrcpy</div>
+    </div>
+
+    <div class="mod-note">
+      <strong>Nota:</strong> La tecla modificadora principal es <span class="note-key">Alt Izq</span> salvo que se indique lo contrario.
     </div>
 
     <div class="content">
-      <div class="shortcuts-section">
-        <h3>🖥️ Pantalla y Ventana</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + M</span>
-          <span class="shortcut-desc">Botón MENÚ (desbloquear pantalla)</span>
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">🔥</div>
+          <div>
+            <div class="section-title">Atajos Esenciales</div>
+            <div class="section-description">Los más utilizados en el día a día</div>
+          </div>
         </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + F</span>
-          <span class="shortcut-desc">Pantalla completa</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + C</span>
-          <span class="shortcut-desc">Escalar ventana para que se ajuste</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Ctrl + G</span>
-          <span class="shortcut-desc">Cambiar modo de ventana</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Ctrl + B</span>
-          <span class="shortcut-desc">Alternar barra lateral</span>
-        </div>
-      </div>
-
-      <div class="shortcuts-section">
-        <h3>🔊 Volumen y Energía</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + ↑</span>
-          <span class="shortcut-desc">Subir volumen</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + ↓</span>
-          <span class="shortcut-desc">Bajar volumen</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + P</span>
-          <span class="shortcut-desc">Botón de encendido</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + O</span>
-          <span class="shortcut-desc">Apagar pantalla del dispositivo</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + O</span>
-          <span class="shortcut-desc">Encender pantalla del dispositivo</span>
-        </div>
-      </div>
-
-      <div class="shortcuts-section">
-        <h3>🔔 Notificaciones y Paneles</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + N</span>
-          <span class="shortcut-desc">Expandir panel de notificaciones</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + N + N</span>
-          <span class="shortcut-desc">Expandir panel de configuración</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + N</span>
-          <span class="shortcut-desc">Cerrar paneles</span>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Pantalla completa</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">F</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Apagar pantalla del dispositivo (mantiene el mirror)</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">O</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Encender pantalla del dispositivo</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">O</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Botón HOME</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">H</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">Clic central</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Botón ATRÁS</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">B</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">Clic derecho</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Cambiar entre aplicaciones (APP_SWITCH)</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">S</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">4º clic</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Expandir panel de notificaciones</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">N</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">5º clic</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="shortcuts-section">
-        <h3>📋 Portapapeles y Texto</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + C</span>
-          <span class="shortcut-desc">Copiar al portapapeles</span>
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">🖱️</div>
+          <div>
+            <div class="section-title">Atajos de Mouse Especiales</div>
+            <div class="section-description">Gestos multi-touch y funciones adicionales del mouse</div>
+          </div>
         </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + X</span>
-          <span class="shortcut-desc">Cortar al portapapeles</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + V</span>
-          <span class="shortcut-desc">Sincronizar portapapeles y pegar</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + V</span>
-          <span class="shortcut-desc">Inyectar texto del portapapeles</span>
-        </div>
-      </div>
-
-      <div class="shortcuts-section">
-        <h3>🎮 Controles Avanzados</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Z</span>
-          <span class="shortcut-desc">Pausar/reanudar pantalla</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + Z</span>
-          <span class="shortcut-desc">Reanudar pantalla</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + Shift + R</span>
-          <span class="shortcut-desc">Reiniciar captura de vídeo</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Alt Izq + I</span>
-          <span class="shortcut-desc">Mostrar/ocultar contador FPS</span>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Pellizcar para zoom/rotar</div>
+            <div class="shortcut-keys">
+              <span class="key secondary">Ctrl</span><span class="key-separator">+</span><span class="mouse-action">Clic y arrastrar</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Inclinar verticalmente (deslizar con 2 dedos)</div>
+            <div class="shortcut-keys">
+              <span class="key secondary">Shift</span><span class="key-separator">+</span><span class="mouse-action">Clic y arrastrar</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Inclinar horizontalmente (deslizar con 2 dedos)</div>
+            <div class="shortcut-keys">
+              <span class="key secondary">Ctrl</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="mouse-action">Clic y arrastrar</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Encender pantalla (si está apagada)</div>
+            <div class="shortcut-keys">
+              <span class="mouse-action">Clic derecho</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="shortcuts-section">
-        <h3>🖱️ Gestos con Ratón</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Ctrl + clic y arrastrar</span>
-          <span class="shortcut-desc">Pellizcar para zoom/rotar</span>
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">📱</div>
+          <div>
+            <div class="section-title">Control de Dispositivo</div>
+            <div class="section-description">Botones físicos y control de pantalla</div>
+          </div>
         </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Shift + clic y arrastrar</span>
-          <span class="shortcut-desc">Inclinar verticalmente</span>
-        </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Ctrl + Shift + clic y arrastrar</span>
-          <span class="shortcut-desc">Inclinar horizontalmente</span>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Subir volumen</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">↑</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Bajar volumen</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">↓</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Botón POWER</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">P</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Rotar pantalla del dispositivo</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">R</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Botón MENÚ (desbloquear pantalla)</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">M</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Pausar pantalla</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">Z</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Reanudar pantalla</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">Z</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="shortcuts-section">
-        <h3>📁 Archivos</h3>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Arrastrar archivo APK</span>
-          <span class="shortcut-desc">Instalar APK en el dispositivo</span>
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">🖥️</div>
+          <div>
+            <div class="section-title">Gestión de Ventana</div>
+            <div class="section-description">Redimensionar y ajustar la ventana de scrcpy</div>
+          </div>
         </div>
-        <div class="shortcut-item">
-          <span class="shortcut-keys">Arrastrar otro archivo</span>
-          <span class="shortcut-desc">Enviar archivo al dispositivo</span>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Ventana 1:1 (pixel-perfect)</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">G</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Quitar bordes negros</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">W</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">Doble clic izq.</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Rotar vista a la izquierda</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">←</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Rotar vista a la derecha</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">→</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Voltear horizontalmente</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">←/→</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Voltear verticalmente</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">↑/↓</span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="note secondary-note">
-        <strong>Nota:</strong> Todos los atajos Ctrl+tecla se envían directamente al dispositivo y son manejados por la aplicación activa.
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">⚙️</div>
+          <div>
+            <div class="section-title">Funciones Avanzadas</div>
+            <div class="section-description">Clipboard, notificaciones y funciones especiales</div>
+          </div>
+        </div>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Copiar al portapapeles</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">C</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Cortar al portapapeles</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">X</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Sincronizar portapapeles y pegar</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">V</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Inyectar texto del portapapeles de PC</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">V</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Expandir panel de configuración</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">N</span><span class="key">N</span>
+              <span class="key-separator">|</span>
+              <span class="mouse-action">Doble 5º clic</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Cerrar paneles</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">N</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Mostrar/ocultar contador FPS</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">I</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Reiniciar captura de video</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key secondary">Shift</span><span class="key-separator">+</span><span class="key">R</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div class="section-icon">🛠️</div>
+          <div>
+            <div class="section-title">Funciones Especializadas</div>
+            <div class="section-description">Instalación, transferencia y configuraciones</div>
+          </div>
+        </div>
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <div class="shortcut-action">Instalar APK</div>
+            <div class="shortcut-keys">
+              <span class="mouse-action">Arrastrar archivo .APK</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Transferir archivo al dispositivo</div>
+            <div class="shortcut-keys">
+              <span class="mouse-action">Arrastrar archivo (no APK)</span>
+            </div>
+          </div>
+          <div class="shortcut-item">
+            <div class="shortcut-action">Abrir configuración de teclado (solo HID)</div>
+            <div class="shortcut-keys">
+              <span class="key primary">Alt</span><span class="key-separator">+</span><span class="key">K</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="important-note">
+        <div class="note-title">💡 Recordatorio</div>
+        <p>Todos los atajos Ctrl + tecla se envían directamente al dispositivo y son manejados por la aplicación activa.</p>
       </div>
     </div>
   </div>

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('launcher', {
   close: () => ipcRenderer.invoke('close'),
+  minimize: () => ipcRenderer.invoke('minimize'),
   connect: () => ipcRenderer.invoke('connect'),
   connectWifi: (ip, port) => ipcRenderer.invoke('connect-wifi', ip, port),
   listPackages: () => ipcRenderer.invoke('list-packages'),

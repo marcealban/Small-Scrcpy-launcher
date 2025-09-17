@@ -48,13 +48,19 @@
     border-color: rgba(255, 255, 255, 0.25);
   }
   
-  #close {
-    -webkit-app-region: no-drag;
+  .window-controls {
     position: absolute;
     top: 8px;
     right: 12px;
+    display: flex;
+    gap: 8px;
+    -webkit-app-region: no-drag;
+    z-index: 2;
+  }
+
+  .window-control {
     cursor: pointer;
-    font-weight: bold;
+    font-weight: 600;
     color: rgba(255, 255, 255, 0.78);
     font-size: 16px;
     width: 30px;
@@ -68,18 +74,22 @@
     background: rgba(255, 255, 255, 0.08);
     padding: 0;
     line-height: 1;
-    z-index: 2;
   }
 
-  #close:hover,
-  #close:focus-visible {
+  .window-control:hover,
+  .window-control:focus-visible {
     background: rgba(255, 255, 255, 0.16);
     color: #fff;
   }
 
-  #close:focus-visible {
+  .window-control:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.35);
     outline-offset: 2px;
+  }
+
+  #minimize {
+    font-size: 18px;
+    padding-bottom: 4px;
   }
   
   button, input { 
@@ -909,7 +919,10 @@
 </head>
 <body>
 <div id="window">
-  <button type="button" id="close" aria-label="Cerrar ventana">✖</button>
+  <div class="window-controls">
+    <button type="button" id="minimize" class="window-control" aria-label="Minimizar ventana">–</button>
+    <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
+  </div>
   <div class="top-btns">
     <button id="connectBtn">🔌 Conectar</button>
     <button id="mirrorBtn">🪞 Mirror</button>
@@ -1157,6 +1170,7 @@
 <script>
 window.addEventListener('DOMContentLoaded', () => {
   const closeBtn = document.getElementById('close');
+  const minimizeBtn = document.getElementById('minimize');
   const mirrorBtn = document.getElementById('mirrorBtn');
   const audioBtn = document.getElementById('audioBtn');
   const connectBtn = document.getElementById('connectBtn');
@@ -1227,6 +1241,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Event listeners principales
   if (typeof launcher !== 'undefined') {
+    if (minimizeBtn) {
+      minimizeBtn.addEventListener('click', () => launcher.minimize());
+    }
     closeBtn.addEventListener('click', () => launcher.close());
     mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
     audioBtn.addEventListener('click', () => launcher.activateAudio());
