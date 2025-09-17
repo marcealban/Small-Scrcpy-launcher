@@ -352,6 +352,31 @@ function run(command) {
   });
 }
 
+function parseAdbDevicesOutput(output) {
+  return output
+    .split(/\r?\n/)
+    .slice(1)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const parts = line.split(/\s+/).filter(Boolean);
+      const id = parts[0] || '';
+      const state = (parts[1] || '').toLowerCase();
+      const transport = id.includes(':')
+        ? 'wifi'
+        : id.startsWith('emulator-')
+        ? 'emulator'
+        : 'usb';
+      return {
+        id,
+        state,
+        transport,
+        raw: line
+      };
+    })
+    .filter(entry => entry.id);
+}
+
 ipcMain.handle('close', () => {
   if (mainWindow) mainWindow.close();
 });
@@ -362,10 +387,23 @@ ipcMain.handle('minimize', () => {
 
 ipcMain.handle('connect', async () => {
   const output = await run(`${adb} devices`);
-  const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
-  const devices = lines.filter(l => l.endsWith('device')).map(l => l.split('\t')[0]);
-  if (devices.length === 1) currentDevice = devices[0];
-  return { output, devices };
+  const entries = parseAdbDevicesOutput(output);
+  const available = entries.filter(entry => entry.state === 'device');
+  currentDevice = available.length === 1 ? available[0].id : '';
+  return {
+    output,
+    devices: available.map(device => device.id),
+    entries
+  };
+});
+
+ipcMain.handle('set-current-device', async (_event, deviceId) => {
+  if (typeof deviceId === 'string') {
+    currentDevice = deviceId.trim();
+  } else {
+    currentDevice = '';
+  }
+  return currentDevice;
 });
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
