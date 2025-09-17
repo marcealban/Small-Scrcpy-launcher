@@ -371,18 +371,9 @@ function run(command) {
   });
 }
 
-ipcMain.handle('close', () => {
-  if (mainWindow) mainWindow.close();
-});
-
-ipcMain.handle('minimize', () => {
-  if (mainWindow) mainWindow.minimize();
-});
-
-ipcMain.handle('connect', async () => {
-  const output = await run(`${adb} devices`);
+function parseAdbDevicesOutput(output = '') {
   const lines = output.split(/\r?\n/).slice(1).map(line => line.trim()).filter(Boolean);
-  const devices = lines
+  return lines
     .map(line => {
       const parts = line.split(/\s+/).filter(Boolean);
       if (!parts.length) {
@@ -402,9 +393,46 @@ ipcMain.handle('connect', async () => {
       };
     })
     .filter(Boolean);
-  const connectedDevices = devices.filter(device => device.state === 'device');
-  currentDevice = connectedDevices.length === 1 ? connectedDevices[0].id : '';
+}
+
+async function fetchAdbDevices() {
+  const output = await run(`${adb} devices`);
+  const devices = parseAdbDevicesOutput(output);
   return { output, devices };
+}
+
+ipcMain.handle('close', () => {
+  if (mainWindow) mainWindow.close();
+});
+
+ipcMain.handle('minimize', () => {
+  if (mainWindow) mainWindow.minimize();
+});
+
+ipcMain.handle('connect', async () => {
+  const { output, devices } = await fetchAdbDevices();
+  if (devices.length === 1 && devices[0].state === 'device') {
+    currentDevice = devices[0].id;
+  } else {
+    currentDevice = '';
+  }
+  return { output, devices };
+});
+
+ipcMain.handle('refresh-devices', async () => {
+  return fetchAdbDevices();
+});
+
+ipcMain.handle('disconnect-device', async (_event, deviceId) => {
+  const target = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (!target) return '';
+  return run(`${adb} disconnect ${target}`);
+});
+
+ipcMain.handle('reconnect-device', async (_event, deviceId) => {
+  const target = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (!target) return '';
+  return run(`${adb} connect ${target}`);
 });
 
 ipcMain.handle('set-current-device', async (_event, deviceId) => {
