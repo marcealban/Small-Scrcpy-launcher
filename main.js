@@ -364,8 +364,17 @@ ipcMain.handle('connect', async () => {
   const output = await run(`${adb} devices`);
   const lines = output.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
   const devices = lines.filter(l => l.endsWith('device')).map(l => l.split('\t')[0]);
-  if (devices.length === 1) currentDevice = devices[0];
+  currentDevice = devices.length === 1 ? devices[0] : '';
   return { output, devices };
+});
+
+ipcMain.handle('set-current-device', async (_event, deviceId) => {
+  if (typeof deviceId === 'string') {
+    currentDevice = deviceId.trim();
+  } else {
+    currentDevice = '';
+  }
+  return currentDevice;
 });
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
