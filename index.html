@@ -192,10 +192,38 @@
     background: rgba(255, 255, 255, 0.2);
     border-color: rgba(255, 255, 255, 0.3);
   }
-  
-  #search { 
-    width: 100%; 
-    padding: 8px 12px 8px 35px; 
+
+  .alert-banner {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 20px;
+    padding: 10px 14px;
+    background: rgba(26, 26, 26, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.4;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none;
+    -webkit-app-region: no-drag;
+    white-space: pre-line;
+    backdrop-filter: blur(18px);
+    z-index: 3;
+  }
+
+  .alert-banner.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  #search {
+    width: 100%;
+    padding: 8px 12px 8px 35px;
     border-radius: 6px; 
     border: 1px solid rgba(255, 255, 255, 0.2); 
     background: rgba(255, 255, 255, 0.1); 
@@ -1070,6 +1098,7 @@
     <button type="button" id="minimize" class="window-control" aria-label="Minimizar ventana">–</button>
     <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
   </div>
+  <div id="alertBanner" class="alert-banner" role="alert" aria-live="assertive"></div>
   <div class="top-btns">
     <button id="connectBtn">🔌 Conectar</button>
     <button id="mirrorBtn">🪞 Mirror</button>
@@ -1343,6 +1372,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const wifiBtn = document.getElementById('wifiBtn');
   const ipInput = document.getElementById('ipInput');
   const portInput = document.getElementById('portInput');
+  const alertBanner = document.getElementById('alertBanner');
   const contextMenu = document.getElementById('contextMenu');
   const contextMenuBackdrop = document.getElementById('contextMenuBackdrop');
   const retryModal = document.getElementById('retryModal');
@@ -1370,6 +1400,16 @@ window.addEventListener('DOMContentLoaded', () => {
       'Autoriza la depuración USB en el dispositivo para completar la conexión.'
   };
 
+  let alertBannerTimeoutId;
+  let lastFocusedWifiField = null;
+
+  [ipInput, portInput].forEach((input) => {
+    if (!input) return;
+    input.addEventListener('focus', () => {
+      lastFocusedWifiField = input;
+    });
+  });
+
   function getErrorMessage(error) {
     if (!error) return '';
     if (typeof error === 'string') return error;
@@ -1381,12 +1421,70 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function hideInlineAlert() {
+    if (!alertBanner) return;
+    alertBanner.classList.remove('visible');
+    if (alertBannerTimeoutId) {
+      clearTimeout(alertBannerTimeoutId);
+      alertBannerTimeoutId = null;
+    }
+  }
+
+  function showInlineAlert(message, options = {}) {
+    if (!alertBanner) return;
+    hideInlineAlert();
+    alertBanner.textContent = message;
+    alertBanner.classList.add('visible');
+
+    const duration =
+      typeof options.duration === 'number' && options.duration >= 0
+        ? options.duration
+        : 5000;
+
+    if (duration > 0) {
+      alertBannerTimeoutId = window.setTimeout(() => {
+        alertBanner.classList.remove('visible');
+        alertBannerTimeoutId = null;
+      }, duration);
+    }
+  }
+
+  function restoreInputFocus(explicitTarget) {
+    const target = explicitTarget || lastFocusedWifiField || ipInput || portInput;
+    if (!target) return;
+
+    lastFocusedWifiField = target;
+    window.focus();
+    window.requestAnimationFrame(() => {
+      if (typeof target.focus === 'function') {
+        try {
+          target.focus({ preventScroll: true });
+        } catch {
+          target.focus();
+        }
+        if (typeof target.setSelectionRange === 'function') {
+          const valueLength = typeof target.value === 'string' ? target.value.length : 0;
+          target.setSelectionRange(valueLength, valueLength);
+        }
+      }
+    });
+  }
+
   function showStatusAndAlert(message, options = {}) {
     const text = typeof message === 'string' ? message.trim() : '';
     if (!text) return;
     status.textContent = text;
     if (options.alert === false) return;
-    alert(text);
+    showInlineAlert(text, options);
+
+    const shouldRestoreFocus =
+      typeof options.restoreFocus === 'boolean'
+        ? options.restoreFocus
+        : Boolean(options.focusTarget);
+
+    if (shouldRestoreFocus) {
+      restoreInputFocus(options.focusTarget);
+    }
   }
 
   // Modal elements
@@ -1428,6 +1526,7 @@ window.addEventListener('DOMContentLoaded', () => {
     '.checkbox-option',
     '.resolution-inputs',
     '.top-btns',
+    '.alert-banner',
     '.bottom-section',
     '.retry-modal button',
     '.device-modal'
@@ -2523,6 +2622,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const colonDevice = `${ipValue}:${portValue}`;
     const targetDevice = portValue ? colonDevice : ipValue;
     status.textContent = 'Conectando por Wi-Fi...';
+    hideInlineAlert();
     hideDeviceModal();
 
     try {
@@ -2544,15 +2644,12 @@ window.addEventListener('DOMContentLoaded', () => {
         retryModal.classList.remove('show');
         await activateDevice(targetDevice, { statusMessage: trimmed });
       } else {
-        if (!trimmed) {
-          status.textContent = 'No se pudo conectar por Wi-Fi.';
-        }
-        alert(trimmed || 'No se pudo conectar por Wi-Fi.');
+        const fallbackMessage = trimmed || 'No se pudo conectar por Wi-Fi.';
+        showStatusAndAlert(fallbackMessage, { restoreFocus: true });
       }
     } catch (error) {
-      const message = error && typeof error.message === 'string' ? error.message : String(error);
-      status.textContent = message;
-      alert(message);
+      const message = getErrorMessage(error) || 'No se pudo conectar por Wi-Fi.';
+      showStatusAndAlert(message, { restoreFocus: true });
     }
   });
 
