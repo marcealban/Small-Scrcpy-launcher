@@ -1,8 +1,10 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
 const fs = require('fs');
+const https = require('https');
+const { pipeline } = require('stream');
 
 const WINDOW_WIDTH = 432;
 const WINDOW_HEIGHT = 648;
@@ -31,7 +33,528 @@ const DEFAULT_GLOBAL_SETTINGS = {
   autoStartAudio: true
 };
 
+const fsp = fs.promises;
+
+const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
+const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
+const SCRCPY_DOWNLOAD_IDENTIFIER = 'scrcpy-win64';
+const SCRCPY_ARCHIVE_EXTENSION = '.zip';
+const SCRCPY_USER_AGENT = 'SmallScrcpyLauncher/1.0';
+const SCRCPY_MAX_REDIRECTS = 5;
+const DOWNLOAD_CONTEXT_INITIAL = 'initial';
+const DOWNLOAD_CONTEXT_UPDATE = 'update';
+
+let latestReleaseCache = null;
+let ongoingScrcpyDownload = null;
+let installedScrcpyInfo = null;
+
 let cachedGlobalSettings = null;
+
+function normalizeVersion(version) {
+  if (version === undefined || version === null) return null;
+  const value = String(version).trim();
+  if (!value) return null;
+  const withoutPrefix = value.replace(/^v/i, '');
+  if (!withoutPrefix) return null;
+  const rawParts = withoutPrefix.split('.');
+  const parts = [];
+  for (let i = 0; i < rawParts.length && parts.length < 3; i += 1) {
+    const segment = rawParts[i];
+    if (typeof segment !== 'string') {
+      parts.push('0');
+      continue;
+    }
+    const match = segment.match(/^(\d+)/);
+    parts.push(match ? match[1] : '0');
+  }
+  while (parts.length < 3) {
+    parts.push('0');
+  }
+  return parts.join('.');
+}
+
+function normalizeTag(version) {
+  const normalized = normalizeVersion(version);
+  return normalized ? `v${normalized}` : null;
+}
+
+function compareVersions(a, b) {
+  const parse = (input) => {
+    const normalized = normalizeVersion(input);
+    if (!normalized) return [0, 0, 0];
+    return normalized.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  };
+  const left = parse(a);
+  const right = parse(b);
+  const maxLength = Math.max(left.length, right.length);
+  for (let i = 0; i < maxLength; i += 1) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff > 0) return 1;
+    if (diff < 0) return -1;
+  }
+  return 0;
+}
+
+function extractVersionFromMarker(name) {
+  if (typeof name !== 'string') return null;
+  if (!name.startsWith(SCRCPY_MARKER_PREFIX)) return null;
+  return normalizeVersion(name.slice(SCRCPY_MARKER_PREFIX.length));
+}
+
+function extractVersionFromAssetName(name) {
+  if (typeof name !== 'string') return null;
+  const markerMatch = name.match(/scrcpy-win64-v([\d.]+)/i);
+  if (markerMatch && markerMatch[1]) {
+    return normalizeVersion(markerMatch[1]);
+  }
+  const genericMatch = name.match(/v([\d.]+)/i);
+  if (genericMatch && genericMatch[1]) {
+    return normalizeVersion(genericMatch[1]);
+  }
+  return null;
+}
+
+async function listMarkerDirectories() {
+  try {
+    const entries = await fsp.readdir(base, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith(SCRCPY_MARKER_PREFIX))
+      .map((entry) => entry.name);
+  } catch (error) {
+    return [];
+  }
+}
+
+async function getInstalledMarkerInfo(forceRefresh = false) {
+  if (!forceRefresh && installedScrcpyInfo) {
+    return installedScrcpyInfo;
+  }
+  const markers = await listMarkerDirectories();
+  if (!markers.length) {
+    installedScrcpyInfo = null;
+    return null;
+  }
+  let selectedMarker = markers[0];
+  let selectedVersion = extractVersionFromMarker(selectedMarker) || '0.0.0';
+  for (let i = 1; i < markers.length; i += 1) {
+    const marker = markers[i];
+    const version = extractVersionFromMarker(marker) || '0.0.0';
+    if (compareVersions(version, selectedVersion) > 0) {
+      selectedMarker = marker;
+      selectedVersion = version;
+    }
+  }
+  installedScrcpyInfo = { markerName: selectedMarker, version: selectedVersion };
+  return installedScrcpyInfo;
+}
+
+function emitScrcpyEvent(type, payload = {}) {
+  if (!type) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('scrcpy-lifecycle-event', { type, payload });
+  }
+}
+
+const SCRCPY_ERROR_MESSAGES = {
+  network: 'Error de conexión a internet.',
+  download: 'Error en la descarga.',
+  extract: 'Error en la descompresión.',
+  corrupt: 'Archivo corrupto.',
+};
+
+function getScrcpyErrorPayload(error) {
+  if (!error) {
+    return { code: 'unknown', message: 'Ocurrió un error inesperado.' };
+  }
+  const code = typeof error.code === 'string' ? error.code : (error.code ? String(error.code) : 'unknown');
+  const message = typeof error.userMessage === 'string' && error.userMessage.trim()
+    ? error.userMessage.trim()
+    : (SCRCPY_ERROR_MESSAGES[code] || 'Ocurrió un error inesperado.');
+  return { code, message };
+}
+
+function fetchJson(url, redirectCount = 0) {
+  return new Promise((resolve, reject) => {
+    if (!url) {
+      const error = new Error('URL inválida.');
+      error.code = 'network';
+      reject(error);
+      return;
+    }
+    if (redirectCount > SCRCPY_MAX_REDIRECTS) {
+      const error = new Error('Demasiadas redirecciones.');
+      error.code = 'network';
+      reject(error);
+      return;
+    }
+    const request = https.get(url, {
+      headers: {
+        'User-Agent': SCRCPY_USER_AGENT,
+        Accept: 'application/vnd.github+json',
+        'Accept-Encoding': 'identity',
+      },
+    }, (response) => {
+      const { statusCode = 0, headers = {} } = response;
+      if (statusCode >= 300 && statusCode < 400 && headers.location) {
+        response.resume();
+        const redirected = new URL(headers.location, url).toString();
+        resolve(fetchJson(redirected, redirectCount + 1));
+        return;
+      }
+      if (statusCode !== 200) {
+        response.resume();
+        const error = new Error(`Respuesta inesperada (${statusCode}).`);
+        error.code = 'network';
+        reject(error);
+        return;
+      }
+      let raw = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => {
+        raw += chunk;
+      });
+      response.on('end', () => {
+        try {
+          const parsed = JSON.parse(raw);
+          resolve(parsed);
+        } catch (parseError) {
+          const error = parseError instanceof Error ? parseError : new Error('Respuesta inválida.');
+          error.code = 'network';
+          reject(error);
+        }
+      });
+    });
+    request.on('error', (error) => {
+      const err = error instanceof Error ? error : new Error(String(error || 'Error de red.'));
+      err.code = 'network';
+      reject(err);
+    });
+  });
+}
+
+async function fetchLatestRelease(force = false) {
+  if (!force && latestReleaseCache) {
+    return latestReleaseCache;
+  }
+  const data = await fetchJson(SCRCPY_RELEASE_API);
+  if (!data || typeof data !== 'object') {
+    const error = new Error('No se pudo obtener la información de la versión.');
+    error.code = 'network';
+    throw error;
+  }
+  const assets = Array.isArray(data.assets) ? data.assets : [];
+  const asset = assets.find((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const { name, browser_download_url: downloadUrl } = item;
+    if (typeof name !== 'string' || typeof downloadUrl !== 'string') return false;
+    const normalizedName = name.toLowerCase();
+    return normalizedName.includes(SCRCPY_DOWNLOAD_IDENTIFIER) && normalizedName.endsWith(SCRCPY_ARCHIVE_EXTENSION);
+  });
+  if (!asset || typeof asset.browser_download_url !== 'string') {
+    const error = new Error('No se encontró el paquete de Windows x64.');
+    error.code = 'download';
+    throw error;
+  }
+
+  const normalizedVersion = normalizeVersion(data.tag_name) || extractVersionFromAssetName(asset.name);
+  if (!normalizedVersion) {
+    const error = new Error('No se pudo determinar la versión de scrcpy.');
+    error.code = 'corrupt';
+    throw error;
+  }
+
+  const tagName = normalizeTag(data.tag_name) || normalizeTag(normalizedVersion) || null;
+  const releaseName = typeof data.name === 'string' && data.name.trim()
+    ? data.name.trim()
+    : `scrcpy ${tagName || normalizeTag(normalizedVersion) || ''}`.trim();
+  const changelog = typeof data.body === 'string' ? data.body : '';
+
+  latestReleaseCache = {
+    raw: data,
+    asset: {
+      name: typeof asset.name === 'string'
+        ? asset.name
+        : `${SCRCPY_DOWNLOAD_IDENTIFIER}-${tagName || normalizedVersion}${SCRCPY_ARCHIVE_EXTENSION}`,
+      url: asset.browser_download_url,
+      size: Number(asset.size) || null,
+    },
+    normalizedVersion,
+    tagName,
+    releaseName,
+    changelog,
+  };
+  return latestReleaseCache;
+}
+
+async function removePathIfExists(targetPath) {
+  if (!targetPath) return;
+  try {
+    await fsp.rm(targetPath, { recursive: true, force: true });
+  } catch {
+    // ignore
+  }
+}
+
+async function downloadFile(url, destination, onProgress) {
+  let resolved = false;
+  let rejectedError = null;
+  let current = 0;
+  try {
+    await new Promise((resolve, reject) => {
+      const attempt = (nextUrl, redirectCount = 0) => {
+        if (!nextUrl) {
+          const error = new Error('URL inválida.');
+          error.code = 'download';
+          reject(error);
+          return;
+        }
+        if (redirectCount > SCRCPY_MAX_REDIRECTS) {
+          const error = new Error('Demasiadas redirecciones en la descarga.');
+          error.code = 'download';
+          reject(error);
+          return;
+        }
+        const request = https.get(nextUrl, {
+          headers: {
+            'User-Agent': SCRCPY_USER_AGENT,
+            Accept: 'application/octet-stream',
+            'Accept-Encoding': 'identity',
+          },
+        }, (response) => {
+          const { statusCode = 0, headers = {} } = response;
+          if (statusCode >= 300 && statusCode < 400 && headers.location) {
+            response.resume();
+            const redirected = new URL(headers.location, nextUrl).toString();
+            attempt(redirected, redirectCount + 1);
+            return;
+          }
+          if (statusCode !== 200) {
+            response.resume();
+            const error = new Error(`Error de descarga (${statusCode}).`);
+            error.code = statusCode === 404 ? 'download' : 'network';
+            reject(error);
+            return;
+          }
+          const total = Number(headers['content-length']) || 0;
+          current = 0;
+          const fileStream = fs.createWriteStream(destination);
+          response.on('data', (chunk) => {
+            current += chunk.length;
+            if (typeof onProgress === 'function') {
+              const percent = total > 0 ? Math.min(100, (current / total) * 100) : null;
+              onProgress({ received: current, total, percent });
+            }
+          });
+          response.on('error', (error) => {
+            fileStream.destroy();
+            const err = error instanceof Error ? error : new Error(String(error || 'Error en la descarga.'));
+            const originalCode = error && error.code ? String(error.code) : undefined;
+            if (!err.code) err.code = originalCode === 'ENOTFOUND' ? 'network' : 'download';
+            reject(err);
+          });
+          pipeline(response, fileStream, (error) => {
+            if (error) {
+              const err = error instanceof Error ? error : new Error(String(error || 'Error en la descarga.'));
+              const originalCode = error && error.code ? String(error.code) : undefined;
+              if (!err.code) {
+                err.code = originalCode === 'ENOTFOUND' ? 'network' : 'download';
+              }
+              reject(err);
+              return;
+            }
+            resolve();
+          });
+        });
+        request.on('error', (error) => {
+          const err = error instanceof Error ? error : new Error(String(error || 'Error en la descarga.'));
+          const originalCode = error && error.code ? String(error.code) : undefined;
+          if (!err.code) err.code = originalCode === 'ENOTFOUND' ? 'network' : 'download';
+          reject(err);
+        });
+      };
+      attempt(url);
+    });
+    resolved = true;
+  } catch (error) {
+    rejectedError = error;
+    throw error;
+  } finally {
+    if (!resolved && rejectedError) {
+      await removePathIfExists(destination);
+    }
+  }
+}
+
+async function extractArchive(archivePath) {
+  return new Promise((resolve, reject) => {
+    const extraction = spawn('tar', ['-xf', archivePath], { cwd: base, windowsHide: true });
+    let stderr = '';
+    extraction.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    extraction.on('error', (error) => {
+      const err = error instanceof Error ? error : new Error(String(error || 'Error al descomprimir.'));
+      err.code = err.code || 'extract';
+      reject(err);
+    });
+    extraction.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      const error = new Error(stderr.trim() || `La descompresión finalizó con código ${code}.`);
+      error.code = 'extract';
+      reject(error);
+    });
+  });
+}
+
+async function finalizeScrcpyInstallation({ normalizedVersion, expectedMarker, existingMarkers }) {
+  const existingSet = existingMarkers instanceof Set ? existingMarkers : new Set(existingMarkers || []);
+  let markers = await listMarkerDirectories();
+  let markerName = markers.includes(expectedMarker) ? expectedMarker : null;
+  if (!markerName) {
+    const newMarkers = markers.filter((marker) => !existingSet.has(marker));
+    if (newMarkers.length) {
+      markerName = newMarkers[0];
+    } else if (markers.length) {
+      markerName = markers[0];
+    }
+  }
+  if (!markerName) {
+    const error = new Error('No se encontró la carpeta extraída de scrcpy.');
+    error.code = 'corrupt';
+    throw error;
+  }
+  if (markerName !== expectedMarker) {
+    await removePathIfExists(path.join(base, expectedMarker));
+    await fsp.rename(path.join(base, markerName), path.join(base, expectedMarker));
+    markerName = expectedMarker;
+  }
+
+  const markerPath = path.join(base, markerName);
+  const contents = await fsp.readdir(markerPath);
+  for (const entry of contents) {
+    const source = path.join(markerPath, entry);
+    const destination = path.join(base, entry);
+    await removePathIfExists(destination);
+    await fsp.rename(source, destination);
+  }
+
+  markers = await listMarkerDirectories();
+  for (const marker of markers) {
+    if (marker !== markerName) {
+      await removePathIfExists(path.join(base, marker));
+    }
+  }
+
+  installedScrcpyInfo = { markerName, version: normalizedVersion };
+  return markerName;
+}
+
+async function downloadAndInstallScrcpy(release, context) {
+  if (!release || !release.asset || !release.asset.url) {
+    const error = new Error('No hay un paquete de descarga disponible.');
+    error.code = 'download';
+    throw error;
+  }
+  if (ongoingScrcpyDownload) {
+    const error = new Error('Ya existe una descarga en progreso.');
+    error.code = 'busy';
+    throw error;
+  }
+
+  ongoingScrcpyDownload = context;
+  const normalizedVersion = release.normalizedVersion;
+  const expectedMarker = `${SCRCPY_MARKER_PREFIX}${normalizedVersion}`;
+  const archiveName = release.asset.name && release.asset.name.endsWith(SCRCPY_ARCHIVE_EXTENSION)
+    ? release.asset.name
+    : `${expectedMarker}${SCRCPY_ARCHIVE_EXTENSION}`;
+  const archivePath = path.join(base, archiveName);
+  const startEvent = context === DOWNLOAD_CONTEXT_UPDATE ? 'update-started' : 'initial-download-started';
+  emitScrcpyEvent(startEvent, {
+    version: normalizedVersion,
+    releaseName: release.releaseName,
+    size: release.asset.size || null,
+  });
+
+  const existingMarkers = new Set(await listMarkerDirectories());
+  await removePathIfExists(archivePath);
+  await removePathIfExists(path.join(base, expectedMarker));
+
+  try {
+    emitScrcpyEvent('download-stage', { context, stage: 'downloading' });
+    await downloadFile(release.asset.url, archivePath, (progress) => {
+      emitScrcpyEvent('download-progress', { context, ...progress });
+    });
+
+    emitScrcpyEvent('download-stage', { context, stage: 'extracting' });
+    await extractArchive(archivePath);
+
+    emitScrcpyEvent('download-stage', { context, stage: 'installing' });
+    await finalizeScrcpyInstallation({
+      normalizedVersion,
+      expectedMarker,
+      existingMarkers,
+    });
+
+    const completeEvent = context === DOWNLOAD_CONTEXT_UPDATE ? 'update-complete' : 'initial-download-complete';
+    emitScrcpyEvent(completeEvent, {
+      version: normalizedVersion,
+      releaseName: release.releaseName,
+    });
+  } catch (error) {
+    const payload = getScrcpyErrorPayload(error);
+    const event = context === DOWNLOAD_CONTEXT_UPDATE ? 'update-error' : 'initial-download-error';
+    emitScrcpyEvent(event, payload);
+    if (error && typeof error === 'object') {
+      error.scrcpyHandled = true;
+    }
+    throw error;
+  } finally {
+    ongoingScrcpyDownload = null;
+    await removePathIfExists(archivePath);
+  }
+}
+
+async function initializeScrcpyLifecycle() {
+  const adbPath = path.join(base, 'adb.exe');
+  const hasAdb = fs.existsSync(adbPath);
+  const installed = await getInstalledMarkerInfo(true);
+  let release;
+  try {
+    release = await fetchLatestRelease();
+  } catch (error) {
+    if (!hasAdb || !installed) {
+      const payload = getScrcpyErrorPayload(error);
+      emitScrcpyEvent('initial-download-error', payload);
+    } else {
+      const payload = getScrcpyErrorPayload(error);
+      emitScrcpyEvent('update-check-error', payload);
+    }
+    return;
+  }
+
+  if (!hasAdb || !installed) {
+    try {
+      await downloadAndInstallScrcpy(release, DOWNLOAD_CONTEXT_INITIAL);
+    } catch (error) {
+      console.error('Error instalando scrcpy por primera vez:', error);
+    }
+    return;
+  }
+
+  if (compareVersions(installed.version, release.normalizedVersion) < 0) {
+    emitScrcpyEvent('update-available', {
+      currentVersion: installed.version,
+      version: release.normalizedVersion,
+      releaseName: release.releaseName,
+      tagName: release.tagName,
+      changelog: release.changelog,
+      size: release.asset.size || null,
+    });
+  }
+}
 
 function sanitizeBitRate(value) {
   if (value === undefined || value === null) return undefined;
@@ -73,6 +596,10 @@ function createWindow() {
     mainWindow.show();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    initializeScrcpyLifecycle();
+  });
 
   mainWindow.on('closed', () => {
     if (settingsWindow) {
@@ -768,6 +1295,43 @@ async function fetchAdbDevices() {
   const devices = parseAdbDevicesOutput(output);
   return { output, devices };
 }
+
+ipcMain.handle('scrcpy-start-update', async () => {
+  if (ongoingScrcpyDownload) {
+    return { started: false, reason: 'busy' };
+  }
+  try {
+    const release = latestReleaseCache || await fetchLatestRelease();
+    const installed = await getInstalledMarkerInfo();
+    if (installed && compareVersions(installed.version, release.normalizedVersion) >= 0) {
+      return { started: false, reason: 'up-to-date' };
+    }
+    await downloadAndInstallScrcpy(release, DOWNLOAD_CONTEXT_UPDATE);
+    return { started: true };
+  } catch (error) {
+    if (error && error.code === 'busy') {
+      return { started: false, reason: 'busy' };
+    }
+    const payload = getScrcpyErrorPayload(error);
+    if (!error || !error.scrcpyHandled) {
+      emitScrcpyEvent('update-error', payload);
+    }
+    return { started: false, reason: payload.code };
+  }
+});
+
+ipcMain.handle('open-external', async (_event, url) => {
+  if (typeof url !== 'string') return false;
+  const normalized = url.trim();
+  if (!normalized) return false;
+  try {
+    await shell.openExternal(normalized);
+    return true;
+  } catch (error) {
+    console.error('Failed to open external link:', error);
+    return false;
+  }
+});
 
 ipcMain.handle('close', () => {
   if (mainWindow) mainWindow.close();

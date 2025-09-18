@@ -28,9 +28,20 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('reset-app-counts', subscription);
     return () => ipcRenderer.removeListener('reset-app-counts', subscription);
   },
+  startScrcpyUpdate: () => ipcRenderer.invoke('scrcpy-start-update'),
+  onScrcpyLifecycleEvent: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, payload) => callback(payload);
+    ipcRenderer.on('scrcpy-lifecycle-event', subscription);
+    return () => ipcRenderer.removeListener('scrcpy-lifecycle-event', subscription);
+  },
   moveWindow: (deltaX, deltaY) => {
     if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
     ipcRenderer.send('move-window', deltaX, deltaY);
+  },
+  openExternal: (url) => {
+    if (typeof url !== 'string') return Promise.resolve(false);
+    return ipcRenderer.invoke('open-external', url);
   },
   onPackageLabelStarted: (callback) => {
     if (typeof callback !== 'function') return () => {};
