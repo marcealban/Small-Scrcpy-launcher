@@ -138,7 +138,21 @@
   #connectBtn:hover {
     background: #106ebe;
   }
-  
+
+  #audioBtn.active {
+    background: rgba(0, 150, 90, 0.7);
+    border-color: rgba(0, 200, 140, 0.8);
+  }
+
+  #audioBtn.active:hover {
+    background: rgba(0, 200, 140, 0.8);
+  }
+
+  #audioBtn.closing {
+    opacity: 0.7;
+    cursor: wait;
+  }
+
   #status {
     margin: 0;
     font-size: 12px;
@@ -1487,6 +1501,27 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  const updateAudioButtonState = (state = {}) => {
+    if (!audioBtn) return;
+    const active = Boolean(state && state.active);
+    const closing = Boolean(state && state.closing);
+    audioBtn.classList.toggle('active', active);
+    audioBtn.classList.toggle('closing', closing);
+    audioBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (closing) {
+      audioBtn.dataset.state = 'closing';
+      audioBtn.title = 'Cerrando audio...';
+    } else if (active) {
+      audioBtn.dataset.state = 'active';
+      audioBtn.title = 'Audio activo';
+    } else {
+      audioBtn.dataset.state = 'idle';
+      audioBtn.title = 'Audio desactivado';
+    }
+  };
+
+  updateAudioButtonState();
+
   // Modal elements
   const appConfigModal = document.getElementById('appConfigModal');
   const modalClose = document.getElementById('modalClose');
@@ -1663,15 +1698,36 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     closeBtn.addEventListener('click', () => launcher.close());
     mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
-    audioBtn.addEventListener('click', () => launcher.activateAudio());
+    if (audioBtn) {
+      audioBtn.addEventListener('click', () => {
+        if (!launcher || typeof launcher.activateAudio !== 'function') return;
+        const result = launcher.activateAudio();
+        if (result && typeof result.then === 'function') {
+          result
+            .then((state) => {
+              if (state) updateAudioButtonState(state);
+            })
+            .catch(() => {});
+        }
+      });
+    }
     let offLabelStarted = () => {};
     let offLabelUpdated = () => {};
+    let offAudioStateChanged = () => {};
     if (typeof launcher.onAppCountsReset === 'function') {
       launcher.onAppCountsReset(() => {
         saveCounts({});
         renderLists(allPackages);
         status.textContent = 'Contadores reiniciados.';
       });
+    }
+    if (typeof launcher.getAudioState === 'function') {
+      launcher.getAudioState()
+        .then((state) => updateAudioButtonState(state))
+        .catch(() => {});
+    }
+    if (typeof launcher.onAudioStateChanged === 'function') {
+      offAudioStateChanged = launcher.onAudioStateChanged((state) => updateAudioButtonState(state));
     }
     if (typeof launcher.onPackageLabelStarted === 'function') {
       offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
@@ -1744,6 +1800,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('beforeunload', () => {
       if (typeof offLabelStarted === 'function') offLabelStarted();
       if (typeof offLabelUpdated === 'function') offLabelUpdated();
+      if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
     });
   }
 

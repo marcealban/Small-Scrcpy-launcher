@@ -319,6 +319,10 @@
     <div class="hint">
       En algunos dispositivos, al bloquearse la pantalla, se detiene la conexión ADB. porque el dispositivo entra en estado de sueño. Activa esta casilla para evitar que el dispositivo se duerma.
     </div>
+    <label class="option">
+      <input type="checkbox" id="autoStartAudio" />
+      <span>Activar audio al abrir una ventana/aplicación</span>
+    </label>
     <div class="section-title">Video Bit Rate pantalla principal</div>
     <div class="option option-column">
       <label class="input-label" for="mirrorBitRate">Video Bit Rate para la pantalla principal (Mb/s)</label>
@@ -358,6 +362,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   const turnScreenOffApps = document.getElementById('turnScreenOffApps');
   const turnScreenOffMirror = document.getElementById('turnScreenOffMirror');
   const preventDeviceSleep = document.getElementById('preventDeviceSleep');
+  const autoStartAudio = document.getElementById('autoStartAudio');
   const closeBtn = document.getElementById('closeSettings');
   const mirrorBitRateInput = document.getElementById('mirrorBitRate');
   const appBitRateInput = document.getElementById('appBitRate');
@@ -515,6 +520,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (preventDeviceSleep) {
       preventDeviceSleep.checked = !settings || settings.preventDeviceSleep !== false;
     }
+    if (autoStartAudio) {
+      autoStartAudio.checked = !settings || settings.autoStartAudio !== false;
+    }
     const mirrorValue = normalizeBitRate(settings && settings.mirrorBitRate, DEFAULT_MIRROR_BIT_RATE);
     const appValue = normalizeBitRate(settings && settings.appBitRate, DEFAULT_APP_BIT_RATE);
     mirrorBitRateInput.value = mirrorValue;
@@ -576,6 +584,18 @@ window.addEventListener('DOMContentLoaded', async () => {
           await launcher.updateGlobalSettings({ preventDeviceSleep: preventDeviceSleep.checked });
         } catch (error) {
           console.error('No se pudo guardar la preferencia de evitar sueño del dispositivo:', error);
+        }
+      }
+    });
+  }
+
+  if (autoStartAudio) {
+    autoStartAudio.addEventListener('change', async () => {
+      if (typeof launcher !== 'undefined') {
+        try {
+          await launcher.updateGlobalSettings({ autoStartAudio: autoStartAudio.checked });
+        } catch (error) {
+          console.error('No se pudo guardar la preferencia de audio automático:', error);
         }
       }
     });
