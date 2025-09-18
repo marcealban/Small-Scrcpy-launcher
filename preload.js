@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('launcher', {
   closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),
   getGlobalSettings: () => ipcRenderer.invoke('get-global-settings'),
   updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings),
+  getAudioState: () => ipcRenderer.invoke('get-audio-state'),
   resetAppCounts: () => ipcRenderer.invoke('reset-app-counts'),
   onAppCountsReset: (callback) => {
     if (typeof callback !== 'function') return () => {};
@@ -42,5 +43,11 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = (_event, data) => callback(data);
     ipcRenderer.on('package-label-updated', subscription);
     return () => ipcRenderer.removeListener('package-label-updated', subscription);
+  },
+  onAudioStateChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, state) => callback(state);
+    ipcRenderer.on('audio-state-changed', subscription);
+    return () => ipcRenderer.removeListener('audio-state-changed', subscription);
   }
 });
