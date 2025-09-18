@@ -25,7 +25,8 @@ const DEFAULT_GLOBAL_SETTINGS = {
   mirrorBitRate: 10,
   appBitRate: 8,
   turnScreenOffOnApps: false,
-  turnScreenOffOnMirror: false
+  turnScreenOffOnMirror: false,
+  preventDeviceSleep: true
 };
 
 function sanitizeBitRate(value) {
@@ -335,6 +336,9 @@ function sanitizeGlobalSettings(settings = {}) {
   if (typeof settings.turnScreenOffOnMirror === 'boolean') {
     sanitized.turnScreenOffOnMirror = settings.turnScreenOffOnMirror;
   }
+  if (typeof settings.preventDeviceSleep === 'boolean') {
+    sanitized.preventDeviceSleep = settings.preventDeviceSleep;
+  }
   const mirrorBitRate = sanitizeBitRate(settings.mirrorBitRate);
   if (mirrorBitRate !== undefined) {
     sanitized.mirrorBitRate = mirrorBitRate;
@@ -511,7 +515,10 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const resolution = width && height ? `${width}x${height}` : undefined;
   const device = currentDevice;
 
-  let cmd = `${scrcpy} --no-audio --stay-awake`;
+  let cmd = `${scrcpy} --no-audio`;
+  if (globalSettings.preventDeviceSleep !== false) {
+    cmd += ' --stay-awake';
+  }
   if (globalSettings.closeOnVdClose !== false) {
     cmd += ' --no-vd-destroy-content';
   }
@@ -548,7 +555,10 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 ipcMain.handle('mirror-screen', () => {
   const settings = getGlobalSettings();
   const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
-  let cmd = `${scrcpy} --no-audio --stay-awake`;
+  let cmd = `${scrcpy} --no-audio`;
+  if (settings.preventDeviceSleep !== false) {
+    cmd += ' --stay-awake';
+  }
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (settings.turnScreenOffOnMirror) {
     cmd += ' --turn-screen-off';
@@ -558,9 +568,12 @@ ipcMain.handle('mirror-screen', () => {
 });
 
 ipcMain.handle('activate-audio', () => {
-  const { mirrorBitRate } = getGlobalSettings();
-  const bitRate = Number(mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  const settings = getGlobalSettings();
+  const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
   let cmd = `${scrcpy} --no-video --no-control`;
+  if (settings.preventDeviceSleep !== false) {
+    cmd += ' --stay-awake';
+  }
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
