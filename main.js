@@ -12,7 +12,7 @@ let shortcutsWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
-const scrcpy = process.platform === 'win32' ? `"${path.join(base, 'scrcpy.exe')}"` : 'scrcpy';
+const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
 const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
 let PREF_PATH;
 let appLabelCache = null;
@@ -44,16 +44,11 @@ function sanitizeBitRate(value) {
   return int;
 }
 
-function buildWindowTitleArg(title) {
-  if (typeof title !== 'string') return '';
+function buildWindowTitleArgs(title) {
+  if (typeof title !== 'string') return [];
   const normalized = title.trim().replace(/\s+/g, ' ');
-  if (!normalized) return '';
-  if (process.platform === 'win32') {
-    const escaped = normalized.replace(/"/g, '""');
-    return ` --window-title="${escaped}"`;
-  }
-  const escaped = normalized.replace(/(["\\\$`])/g, '\\$1');
-  return ` --window-title="${escaped}"`;
+  if (!normalized) return [];
+  return ['--window-title', normalized];
 }
 
 function createWindow() {
@@ -555,13 +550,13 @@ function onVideoSessionTerminated() {
   }
 }
 
-function launchScrcpyProcess(command, metadata = {}) {
+function launchScrcpyProcess(executable, args = [], metadata = {}) {
+  const finalArgs = Array.isArray(args) ? args : [];
   let child;
   try {
-    child = spawn(command, {
+    child = spawn(executable, finalArgs, {
       cwd: base,
       windowsHide: true,
-      shell: true,
       stdio: 'ignore'
     });
   } catch (error) {
@@ -572,7 +567,7 @@ function launchScrcpyProcess(command, metadata = {}) {
   const id = nextScrcpySessionId++;
   const session = {
     id,
-    command,
+    command: [executable, ...finalArgs].join(' '),
     process: child,
     type: metadata.type || 'unknown',
     title: metadata.title || '',
@@ -653,15 +648,15 @@ function startAudioSession(options = {}) {
 
   const settings = getGlobalSettings();
   const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
-  let cmd = `${scrcpy} --no-video --no-control`;
-  if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
-  if (currentDevice) cmd += ` -s ${currentDevice}`;
-  const windowTitleArg = buildWindowTitleArg('scrcpy audio');
-  if (windowTitleArg) {
-    cmd += windowTitleArg;
+  const args = ['--no-video', '--no-control'];
+  if (bitRate) args.push(`--video-bit-rate=${bitRate}M`);
+  if (currentDevice) args.push('-s', currentDevice);
+  const windowTitleArgs = buildWindowTitleArgs('scrcpy audio');
+  if (windowTitleArgs.length) {
+    args.push(...windowTitleArgs);
   }
 
-  const session = launchScrcpyProcess(cmd, {
+  const session = launchScrcpyProcess(scrcpyExecutable, args, {
     type: 'audio',
     title: 'scrcpy audio',
     requestedAutomatically: audioState.requestedAutomatically,
@@ -829,32 +824,32 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const resolution = width && height ? `${width}x${height}` : undefined;
   const device = currentDevice;
 
-  let cmd = `${scrcpy} --no-audio`;
+  const args = ['--no-audio'];
   if (globalSettings.preventDeviceSleep !== false) {
-    cmd += ' --stay-awake';
+    args.push('--stay-awake');
   }
   if (globalSettings.closeOnVdClose !== false) {
-    cmd += ' --no-vd-destroy-content';
+    args.push('--no-vd-destroy-content');
   }
-  if (device) cmd += ` -s ${device}`;
+  if (device) args.push('-s', device);
   const appBitRate = Number(globalSettings.appBitRate);
-  if (appBitRate) cmd += ` --video-bit-rate=${appBitRate}M`;
-  if (resolution) cmd += ` --new-display=${resolution}/${density}`;
+  if (appBitRate) args.push(`--video-bit-rate=${appBitRate}M`);
+  if (resolution) args.push(`--new-display=${resolution}/${density}`);
   if (globalSettings.turnScreenOffOnApps) {
-    cmd += ' --turn-screen-off';
+    args.push('--turn-screen-off');
   }
-  cmd += ` --start-app=${pkg}`;
+  args.push(`--start-app=${pkg}`);
   const rawWindowTitle =
     (typeof config.appName === 'string' && config.appName.trim()) || getCachedLabel(pkg) || pkg;
   const sanitizedTitle = rawWindowTitle ? rawWindowTitle.trim() : '';
   const baseWindowTitle = sanitizedTitle
     ? (sanitizedTitle.toLowerCase().endsWith(' scrcpy') ? sanitizedTitle : `${sanitizedTitle} scrcpy`)
     : 'scrcpy';
-  const windowTitleArg = buildWindowTitleArg(baseWindowTitle);
-  if (windowTitleArg) {
-    cmd += windowTitleArg;
+  const windowTitleArgs = buildWindowTitleArgs(baseWindowTitle);
+  if (windowTitleArgs.length) {
+    args.push(...windowTitleArgs);
   }
-  const session = launchScrcpyProcess(cmd, {
+  const session = launchScrcpyProcess(scrcpyExecutable, args, {
     type: 'app',
     title: baseWindowTitle,
     package: pkg
@@ -877,20 +872,20 @@ ipcMain.handle('reset-preferences', (event, pkg) => {
 ipcMain.handle('mirror-screen', () => {
   const settings = getGlobalSettings();
   const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
-  let cmd = `${scrcpy} --no-audio`;
+  const args = ['--no-audio'];
   if (settings.preventDeviceSleep !== false) {
-    cmd += ' --stay-awake';
+    args.push('--stay-awake');
   }
-  if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
+  if (bitRate) args.push(`--video-bit-rate=${bitRate}M`);
   if (settings.turnScreenOffOnMirror) {
-    cmd += ' --turn-screen-off';
+    args.push('--turn-screen-off');
   }
-  if (currentDevice) cmd += ` -s ${currentDevice}`;
-  const windowTitleArg = buildWindowTitleArg('scrcpy mirror');
-  if (windowTitleArg) {
-    cmd += windowTitleArg;
+  if (currentDevice) args.push('-s', currentDevice);
+  const windowTitleArgs = buildWindowTitleArgs('scrcpy mirror');
+  if (windowTitleArgs.length) {
+    args.push(...windowTitleArgs);
   }
-  launchScrcpyProcess(cmd, { type: 'mirror', title: 'scrcpy mirror' });
+  launchScrcpyProcess(scrcpyExecutable, args, { type: 'mirror', title: 'scrcpy mirror' });
 });
 
 ipcMain.handle('activate-audio', () => {
