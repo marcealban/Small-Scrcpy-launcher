@@ -556,7 +556,6 @@ function launchScrcpyProcess(executable, args = [], metadata = {}) {
   try {
     child = spawn(executable, finalArgs, {
       cwd: base,
-      windowsHide: true,
       stdio: 'ignore'
     });
   } catch (error) {
