@@ -34,6 +34,9 @@ const DEFAULT_GLOBAL_SETTINGS = {
 };
 
 const fsp = fs.promises;
+const resourcesDir = path.join(__dirname, 'Resources');
+const ICON_PATH = path.join(resourcesDir, 'icon.png');
+const AAPT2_FILENAME = 'aapt2.exe';
 
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
 const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
@@ -49,6 +52,42 @@ let ongoingScrcpyDownload = null;
 let installedScrcpyInfo = null;
 
 let cachedGlobalSettings = null;
+
+async function ensureResourceFile(fileName) {
+  if (!fileName) return null;
+  const targetPath = path.join(base, fileName);
+  try {
+    await fsp.access(targetPath, fs.constants.F_OK);
+    return targetPath;
+  } catch {
+    // continue to copy
+  }
+
+  const sourcePath = path.join(resourcesDir, fileName);
+  try {
+    await fsp.access(sourcePath, fs.constants.F_OK);
+  } catch (error) {
+    console.error(`No se encontró ${fileName} en los recursos:`, error);
+    return null;
+  }
+
+  try {
+    await fsp.copyFile(sourcePath, targetPath);
+    return targetPath;
+  } catch (error) {
+    console.error(`No se pudo copiar ${fileName} al directorio base:`, error);
+    return null;
+  }
+}
+
+async function ensureAapt2Available() {
+  if (process.platform !== 'win32') return;
+  try {
+    await ensureResourceFile(AAPT2_FILENAME);
+  } catch (error) {
+    console.error('No se pudo asegurar la presencia de aapt2.exe:', error);
+  }
+}
 
 function normalizeVersion(version) {
   if (version === undefined || version === null) return null;
@@ -584,6 +623,7 @@ function createWindow() {
     transparent: true,
     backgroundColor: '#00000000',
     show: false,
+    icon: ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -632,6 +672,7 @@ function createSettingsWindow() {
     backgroundColor: '#00000000',
     parent: mainWindow || undefined,
     show: false,
+    icon: ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -673,6 +714,7 @@ function createShortcutsWindow() {
     backgroundColor: '#00000000',
     parent: mainWindow || undefined,
     show: false,
+    icon: ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -696,8 +738,9 @@ function createShortcutsWindow() {
   return shortcutsWindow;
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
+  await ensureAapt2Available();
   createWindow();
 });
 

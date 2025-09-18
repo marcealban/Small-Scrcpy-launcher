@@ -17,6 +17,7 @@
     height: 940px;
     overflow: hidden;
     box-sizing: border-box;
+    position: relative;
   }
 
   #window {
@@ -240,16 +241,23 @@
   }
 
   .scrcpy-update-notice {
-    margin-top: 36px;
+    position: absolute;
+    top: 88px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 64px);
+    max-width: 360px;
     padding: 16px;
     border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(26, 26, 26, 0.92);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     display: flex;
     flex-direction: column;
     gap: 12px;
     -webkit-app-region: no-drag;
+    z-index: 30;
+    pointer-events: auto;
   }
 
   .scrcpy-update-header {
@@ -475,41 +483,30 @@
   }
 
   .paypal-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 18px;
-    border-radius: 999px;
+    padding: 0;
     border: none;
-    background: linear-gradient(135deg, #ffc439, #ffb347);
-    color: #003087;
-    font-weight: 600;
+    background: transparent;
     cursor: pointer;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
     -webkit-app-region: no-drag;
   }
 
-  .paypal-button:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  .paypal-button img {
+    display: block;
+    max-width: 180px;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
 
-  .paypal-button:active {
-    transform: translateY(0);
-    box-shadow: none;
+  .paypal-button:hover img {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
   }
 
   .paypal-button:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.6);
-    outline-offset: 2px;
-  }
-
-  .paypal-icon {
-    font-size: 18px;
-  }
-
-  .paypal-text {
-    font-size: 14px;
+    outline-offset: 4px;
   }
 
   .scrcpy-update-close-button {
@@ -1415,14 +1412,6 @@
     <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
   </div>
   <div id="alertBanner" class="alert-banner" role="alert" aria-live="assertive"></div>
-  <div id="scrcpyUpdateNotice" class="scrcpy-update-notice is-hidden" aria-live="polite">
-    <div class="scrcpy-update-header">
-      <div class="scrcpy-update-title">Nueva versión de SCRCPY disponible</div>
-      <button type="button" id="scrcpyUpdateButton" class="scrcpy-update-button">Actualizar</button>
-    </div>
-    <div id="scrcpyUpdateVersion" class="scrcpy-update-version"></div>
-    <div id="scrcpyUpdateChangelog" class="scrcpy-update-changelog"></div>
-  </div>
   <div class="top-btns">
     <button id="connectBtn">🔌 Conectar</button>
     <button id="mirrorBtn">🪞 Mirror</button>
@@ -1448,7 +1437,16 @@
     <button class="settings-btn" id="settingsBtn">⚙️ Configuración</button>
     <button class="settings-btn" id="shortcutsBtn">⌨️ Atajos</button>
   </div>
+</div>
+
+<div id="scrcpyUpdateNotice" class="scrcpy-update-notice is-hidden" aria-live="polite">
+  <div class="scrcpy-update-header">
+    <div class="scrcpy-update-title">Nueva versión de SCRCPY disponible</div>
+    <button type="button" id="scrcpyUpdateButton" class="scrcpy-update-button">Actualizar</button>
   </div>
+  <div id="scrcpyUpdateVersion" class="scrcpy-update-version"></div>
+  <div id="scrcpyUpdateChangelog" class="scrcpy-update-changelog"></div>
+</div>
 
 <div id="scrcpyDownloadModal" class="scrcpy-download-backdrop" role="dialog" aria-modal="true" aria-live="assertive">
   <div class="scrcpy-download-card">
@@ -1473,15 +1471,13 @@
         <br>Por favor, apoya mi trabajo open source.</p>
       <div class="scrcpy-update-donations">
         <button type="button" class="paypal-button" data-open-external="https://www.paypal.com/paypalme/marcealban1">
-          <span class="paypal-icon" aria-hidden="true">🅿️</span>
-          <span class="paypal-text">PayPal</span>
+          <img src="./Resources/Paypal_button.png" alt="Apoyar en PayPal" loading="lazy">
         </button>
       </div>
       <p class="scrcpy-update-support-text">Por favor también dale amor al creador de la base sobre la que funciona esta interfaz gráfica.</p>
       <div class="scrcpy-update-donations">
         <button type="button" class="paypal-button" data-open-external="https://www.paypal.com/paypalme/rom2v">
-          <span class="paypal-icon" aria-hidden="true">🅿️</span>
-          <span class="paypal-text">PayPal</span>
+          <img src="./Resources/Paypal_button.png" alt="Apoyar en PayPal" loading="lazy">
         </button>
       </div>
     </div>
