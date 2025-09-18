@@ -444,12 +444,13 @@ function notifyAudioStateChange() {
   }
 }
 
-function requestAudioShutdown(session) {
+function requestAudioShutdown(session, options = {}) {
   if (!session || !session.process) return;
   if (session.closing) return;
+  const suppressedByUser = Boolean(options.suppressedByUser);
   session.closing = true;
   audioState.closing = true;
-  audioState.suppressedByUser = false;
+  audioState.suppressedByUser = suppressedByUser;
   try {
     session.process.kill();
   } catch (error) {
@@ -589,12 +590,16 @@ function onVideoSessionTerminated() {
 
 function launchScrcpyProcess(executable, args = [], metadata = {}) {
   const finalArgs = Array.isArray(args) ? args : [];
+  const spawnOptions = {
+    cwd: base,
+    stdio: 'ignore'
+  };
+  if (process.platform === 'win32' && metadata && metadata.type === 'audio') {
+    spawnOptions.windowsHide = true;
+  }
   let child;
   try {
-    child = spawn(executable, finalArgs, {
-      cwd: base,
-      stdio: 'ignore'
-    });
+    child = spawn(executable, finalArgs, spawnOptions);
   } catch (error) {
     console.error('Failed to launch scrcpy:', error);
     return null;
@@ -942,26 +947,21 @@ ipcMain.handle('mirror-screen', () => {
 ipcMain.handle('activate-audio', () => {
   const audioSession = getAudioSession();
   if (audioSession) {
-    if (activeVideoSessions > 0) {
-      audioState.requestedManually = true;
-      audioState.keepAliveWithoutVideo = false;
-      audioState.closing = false;
-      audioState.suppressedByUser = false;
-      audioSession.requestedManually = true;
-      audioSession.manualPersistWithoutVideo = false;
-      audioSession.closing = false;
-      notifyAudioStateChange();
-      return getAudioStateForRenderer();
-    }
     audioState.requestedAutomatically = false;
     audioState.requestedManually = false;
     audioState.keepAliveWithoutVideo = false;
     audioState.suppressedByUser = true;
-    requestAudioShutdown(audioSession);
-    audioState.suppressedByUser = true;
+    const wasClosing = Boolean(audioSession.closing);
+    if (!wasClosing) {
+      requestAudioShutdown(audioSession, { suppressedByUser: true });
+    } else {
+      audioState.closing = true;
+      notifyAudioStateChange();
+    }
     return getAudioStateForRenderer();
   }
 
+  audioState.requestedAutomatically = false;
   audioState.requestedManually = true;
   audioState.keepAliveWithoutVideo = activeVideoSessions === 0;
   audioState.closing = false;
