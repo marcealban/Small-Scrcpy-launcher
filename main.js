@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
+const windowTracker = require('./windowTracker');
 const fs = require('fs');
 
 const WINDOW_WIDTH = 432;
@@ -390,11 +391,21 @@ const audioState = {
   requestedAutomatically: false,
   requestedManually: false,
   keepAliveWithoutVideo: false,
-  closing: false
+  closing: false,
+  suppressedByUser: false
 };
 
 function isVideoSession(session) {
   return Boolean(session && (session.type === 'app' || session.type === 'mirror'));
+}
+
+function hasVisibleVideoSession() {
+  for (const session of scrcpySessions.values()) {
+    if (isVideoSession(session) && session.windowVisible) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function getAudioSession() {
@@ -418,7 +429,8 @@ function getAudioStateForRenderer() {
     requestedAutomatically: audioState.requestedAutomatically,
     requestedManually: audioState.requestedManually,
     keepAliveWithoutVideo: audioState.keepAliveWithoutVideo,
-    closing: audioState.closing
+    closing: audioState.closing,
+    suppressedByUser: audioState.suppressedByUser
   };
 }
 
@@ -437,6 +449,7 @@ function requestAudioShutdown(session) {
   if (session.closing) return;
   session.closing = true;
   audioState.closing = true;
+  audioState.suppressedByUser = false;
   try {
     session.process.kill();
   } catch (error) {
@@ -450,7 +463,10 @@ function shouldMaintainAudio() {
   if (audioState.requestedManually && audioState.keepAliveWithoutVideo) {
     return true;
   }
-  if (activeVideoSessions > 0) {
+  if (audioState.suppressedByUser && !audioState.requestedManually) {
+    return false;
+  }
+  if (activeVideoSessions > 0 && hasVisibleVideoSession()) {
     if (audioState.requestedManually || audioState.requestedAutomatically) {
       return true;
     }
@@ -473,13 +489,21 @@ function maybeEnsureAudioForVideo() {
     notifyAudioStateChange();
     return;
   }
+  if (!hasVisibleVideoSession()) {
+    return;
+  }
+  if (audioState.suppressedByUser && !audioState.requestedManually) {
+    return;
+  }
   if (audioState.requestedManually) {
+    audioState.suppressedByUser = false;
     startAudioSession({ requestedManually: true });
     return;
   }
   const settings = getGlobalSettings();
   if (settings.autoStartAudio !== false) {
     audioState.requestedAutomatically = true;
+    audioState.suppressedByUser = false;
     startAudioSession({ requestedAutomatically: true });
   } else {
     audioState.requestedAutomatically = false;
@@ -487,10 +511,13 @@ function maybeEnsureAudioForVideo() {
   }
 }
 
-function handleNoVideoSessions() {
-  if (activeVideoSessions !== 0) return;
+function handleNoVideoSessions(options = {}) {
+  const force = Boolean(options.force);
   if (audioState.requestedManually && audioState.keepAliveWithoutVideo) {
     notifyAudioStateChange();
+    return;
+  }
+  if (!force && activeVideoSessions !== 0 && hasVisibleVideoSession()) {
     return;
   }
   audioState.requestedAutomatically = false;
@@ -499,6 +526,26 @@ function handleNoVideoSessions() {
   const audioSession = getAudioSession();
   if (audioSession) {
     requestAudioShutdown(audioSession);
+  } else {
+    notifyAudioStateChange();
+  }
+}
+
+function onScrcpyWindowVisibilityChanged(sessionId, visible) {
+  const session = scrcpySessions.get(sessionId);
+  if (!session || !isVideoSession(session)) {
+    return;
+  }
+  const wasVisible = Boolean(session.windowVisible);
+  session.windowVisible = Boolean(visible);
+  session.lastSeenAt = Date.now();
+  if (session.windowVisible) {
+    maybeEnsureAudioForVideo();
+    notifyAudioStateChange();
+    return;
+  }
+  if (wasVisible && !hasVisibleVideoSession()) {
+    handleNoVideoSessions({ force: true });
   } else {
     notifyAudioStateChange();
   }
@@ -520,22 +567,12 @@ function onAudioSessionTerminated(session) {
     notifyAudioStateChange();
     return;
   }
-  if (activeVideoSessions > 0) {
-    audioState.keepAliveWithoutVideo = false;
-  }
-  if (shouldMaintainAudio()) {
-    startAudioSession({
-      requestedAutomatically: audioState.requestedAutomatically,
-      requestedManually: audioState.requestedManually
-    });
-  } else {
-    audioState.requestedAutomatically = false;
-    if (!audioState.keepAliveWithoutVideo) {
-      audioState.requestedManually = false;
-    }
-    audioState.keepAliveWithoutVideo = audioState.requestedManually && audioState.keepAliveWithoutVideo;
-    notifyAudioStateChange();
-  }
+  audioState.closing = false;
+  audioState.suppressedByUser = true;
+  audioState.requestedAutomatically = false;
+  audioState.requestedManually = false;
+  audioState.keepAliveWithoutVideo = false;
+  notifyAudioStateChange();
 }
 
 function onVideoSessionTerminated() {
@@ -574,7 +611,9 @@ function launchScrcpyProcess(executable, args = [], metadata = {}) {
     requestedAutomatically: Boolean(metadata.requestedAutomatically),
     requestedManually: Boolean(metadata.requestedManually),
     manualPersistWithoutVideo: Boolean(metadata.manualPersistWithoutVideo),
-    closing: false
+    closing: false,
+    windowVisible: Boolean(metadata.windowVisible),
+    lastSeenAt: metadata.lastSeenAt || 0
   };
 
   scrcpySessions.set(id, session);
@@ -585,12 +624,23 @@ function launchScrcpyProcess(executable, args = [], metadata = {}) {
   } else if (isVideoSession(session)) {
     activeVideoSessions += 1;
     audioState.keepAliveWithoutVideo = false;
-    maybeEnsureAudioForVideo();
+    session.windowVisible = process.platform !== 'win32';
+    session.lastSeenAt = session.windowVisible ? Date.now() : 0;
+    if (process.platform === 'win32') {
+      windowTracker.register(session.id, session.title, visible => {
+        onScrcpyWindowVisibilityChanged(session.id, visible);
+      });
+    } else {
+      maybeEnsureAudioForVideo();
+    }
   }
 
   const finalize = () => {
     if (session.finalized) return;
     session.finalized = true;
+    if (isVideoSession(session)) {
+      windowTracker.unregister(session.id);
+    }
     scrcpySessions.delete(id);
     if (session.type === 'audio') {
       onAudioSessionTerminated(session);
@@ -615,6 +665,7 @@ function startAudioSession(options = {}) {
   const requestedManually = Boolean(options.requestedManually);
   const existing = getAudioSession();
   if (existing) {
+    audioState.suppressedByUser = false;
     if (requestedAutomatically) {
       audioState.requestedAutomatically = true;
       existing.requestedAutomatically = true;
@@ -634,6 +685,7 @@ function startAudioSession(options = {}) {
     return existing;
   }
 
+  audioState.suppressedByUser = false;
   if (requestedAutomatically) {
     audioState.requestedAutomatically = true;
   }
@@ -894,6 +946,7 @@ ipcMain.handle('activate-audio', () => {
       audioState.requestedManually = true;
       audioState.keepAliveWithoutVideo = false;
       audioState.closing = false;
+      audioState.suppressedByUser = false;
       audioSession.requestedManually = true;
       audioSession.manualPersistWithoutVideo = false;
       audioSession.closing = false;
@@ -903,13 +956,16 @@ ipcMain.handle('activate-audio', () => {
     audioState.requestedAutomatically = false;
     audioState.requestedManually = false;
     audioState.keepAliveWithoutVideo = false;
+    audioState.suppressedByUser = true;
     requestAudioShutdown(audioSession);
+    audioState.suppressedByUser = true;
     return getAudioStateForRenderer();
   }
 
   audioState.requestedManually = true;
   audioState.keepAliveWithoutVideo = activeVideoSessions === 0;
   audioState.closing = false;
+  audioState.suppressedByUser = false;
   startAudioSession({ requestedManually: true });
   return getAudioStateForRenderer();
 });
