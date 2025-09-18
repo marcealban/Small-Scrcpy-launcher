@@ -571,9 +571,6 @@ ipcMain.handle('activate-audio', () => {
   const settings = getGlobalSettings();
   const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
   let cmd = `${scrcpy} --no-video --no-control`;
-  if (settings.preventDeviceSleep !== false) {
-    cmd += ' --stay-awake';
-  }
   if (bitRate) cmd += ` --video-bit-rate=${bitRate}M`;
   if (currentDevice) cmd += ` -s ${currentDevice}`;
   run(cmd);
