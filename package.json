@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Electron launcher for scrcpy",
   "main": "main.js",
+  "author": "marcealban",
   "scripts": {
     "start": "electron .",
     "test": "echo \"No tests\"",
@@ -12,7 +13,8 @@
     "appId": "com.scrcpy.launcher",
     "productName": "ScrcpyLauncher",
     "win": {
-      "target": "portable"
+      "target": "portable",
+      "icon": "Resources/icon.png"
     }
   },
   "devDependencies": {
