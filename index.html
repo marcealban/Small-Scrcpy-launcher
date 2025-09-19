@@ -236,34 +236,41 @@
     transform: translateY(0);
   }
 
-  .is-hidden {
-    display: none !important;
+  .scrcpy-update-notice-backdrop {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(12px);
+    z-index: 1100;
+    -webkit-app-region: no-drag;
+  }
+
+  .scrcpy-update-notice-backdrop.show {
+    display: flex;
   }
 
   .scrcpy-update-notice {
-    position: absolute;
-    top: 88px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: calc(100% - 64px);
-    max-width: 360px;
-    padding: 16px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(26, 26, 26, 0.92);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    width: 360px;
+    max-width: 90vw;
+    padding: 20px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(26, 26, 26, 0.95);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    -webkit-app-region: no-drag;
-    z-index: 30;
+    gap: 14px;
     pointer-events: auto;
+    -webkit-app-region: no-drag;
   }
 
   .scrcpy-update-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 12px;
   }
 
@@ -271,6 +278,7 @@
     font-size: 16px;
     font-weight: 600;
     color: #fff;
+    text-align: center;
   }
 
   .scrcpy-update-button {
@@ -305,6 +313,7 @@
   .scrcpy-update-version {
     font-size: 13px;
     color: rgba(255, 255, 255, 0.75);
+    text-align: center;
   }
 
   .scrcpy-update-changelog {
@@ -318,6 +327,13 @@
     overflow-y: auto;
     line-height: 1.5;
     white-space: normal;
+  }
+
+  .scrcpy-update-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
   }
 
   #scrcpyUpdateChangelog::-webkit-scrollbar {
@@ -1439,13 +1455,17 @@
   </div>
 </div>
 
-<div id="scrcpyUpdateNotice" class="scrcpy-update-notice is-hidden" aria-live="polite">
-  <div class="scrcpy-update-header">
-    <div class="scrcpy-update-title">Nueva versión de SCRCPY disponible</div>
-    <button type="button" id="scrcpyUpdateButton" class="scrcpy-update-button">Actualizar</button>
+<div id="scrcpyUpdateModal" class="scrcpy-update-notice-backdrop" role="dialog" aria-modal="true" aria-live="polite" aria-labelledby="scrcpyUpdateTitle" aria-describedby="scrcpyUpdateVersion scrcpyUpdateChangelog" aria-hidden="true">
+  <div id="scrcpyUpdateNotice" class="scrcpy-update-notice">
+    <div class="scrcpy-update-header">
+      <div id="scrcpyUpdateTitle" class="scrcpy-update-title">Nueva versión de SCRCPY disponible</div>
+    </div>
+    <div id="scrcpyUpdateVersion" class="scrcpy-update-version"></div>
+    <div id="scrcpyUpdateChangelog" class="scrcpy-update-changelog"></div>
+    <div class="scrcpy-update-actions">
+      <button type="button" id="scrcpyUpdateButton" class="scrcpy-update-button">Actualizar</button>
+    </div>
   </div>
-  <div id="scrcpyUpdateVersion" class="scrcpy-update-version"></div>
-  <div id="scrcpyUpdateChangelog" class="scrcpy-update-changelog"></div>
 </div>
 
 <div id="scrcpyDownloadModal" class="scrcpy-download-backdrop" role="dialog" aria-modal="true" aria-live="assertive">
@@ -1740,7 +1760,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const deviceModal = document.getElementById('deviceModal');
   const deviceModalClose = document.getElementById('deviceModalClose');
   const deviceList = document.getElementById('deviceList');
-  const scrcpyUpdateNotice = document.getElementById('scrcpyUpdateNotice');
+  const scrcpyUpdateModal = document.getElementById('scrcpyUpdateModal');
   const scrcpyUpdateButton = document.getElementById('scrcpyUpdateButton');
   const scrcpyUpdateVersion = document.getElementById('scrcpyUpdateVersion');
   const scrcpyUpdateChangelog = document.getElementById('scrcpyUpdateChangelog');
@@ -2052,6 +2072,30 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function showUpdateNotice() {
+    if (scrcpyUpdateModal) {
+      scrcpyUpdateModal.classList.add('show');
+      scrcpyUpdateModal.setAttribute('aria-hidden', 'false');
+    }
+    if (scrcpyUpdateButton && !updateRequestInFlight) {
+      scrcpyUpdateButton.disabled = false;
+      window.setTimeout(() => {
+        try {
+          scrcpyUpdateButton.focus();
+        } catch {
+          /* ignore */
+        }
+      }, 50);
+    }
+  }
+
+  function hideUpdateNotice() {
+    if (scrcpyUpdateModal) {
+      scrcpyUpdateModal.classList.remove('show');
+      scrcpyUpdateModal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
   if (scrcpyUpdateProgressClose) {
     scrcpyUpdateProgressClose.addEventListener('click', () => {
       hideUpdateProgressModal();
@@ -2059,6 +2103,9 @@ window.addEventListener('DOMContentLoaded', () => {
         scrcpyUpdateProgressClose.blur();
       } catch {
         /* noop */
+      }
+      if (pendingUpdateInfo && !updateFlowCompleted) {
+        showUpdateNotice();
       }
     });
   }
@@ -2075,9 +2122,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function handleUpdateAvailable(payload) {
     pendingUpdateInfo = payload || null;
-    if (scrcpyUpdateNotice) {
-      scrcpyUpdateNotice.classList.remove('is-hidden');
-    }
+    showUpdateNotice();
     if (scrcpyUpdateVersion) {
       const label = payload && payload.releaseName
         ? payload.releaseName
@@ -2090,8 +2135,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const html = formatMultilineText(payload && payload.changelog ? payload.changelog : 'Sin notas de cambio disponibles.');
       scrcpyUpdateChangelog.innerHTML = html || '<em>Sin notas de cambio disponibles.</em>';
     }
-    if (scrcpyUpdateButton && !updateRequestInFlight) {
-      scrcpyUpdateButton.disabled = false;
+    if (scrcpyUpdateButton && updateRequestInFlight) {
+      scrcpyUpdateButton.disabled = true;
     }
   }
 
@@ -2133,14 +2178,12 @@ window.addEventListener('DOMContentLoaded', () => {
     if (scrcpyUpdateButton) {
       scrcpyUpdateButton.disabled = true;
     }
+    hideUpdateNotice();
     showUpdateProgressModal();
     setUpdateProgressTitle('actualizando');
     showUpdateProgressSpinner(true);
     setUpdateProgressMessage('Preparando actualización...');
     setUpdateCloseVisible(false);
-    if (scrcpyUpdateNotice) {
-      scrcpyUpdateNotice.classList.add('is-hidden');
-    }
   }
 
   function handleUpdateComplete(payload) {
@@ -2154,9 +2197,7 @@ window.addEventListener('DOMContentLoaded', () => {
     setUpdateProgressMessage(message);
     setUpdateCloseVisible(true);
     pendingUpdateInfo = null;
-    if (scrcpyUpdateNotice) {
-      scrcpyUpdateNotice.classList.add('is-hidden');
-    }
+    hideUpdateNotice();
     if (scrcpyUpdateProgressClose) {
       window.setTimeout(() => {
         try {
@@ -2171,6 +2212,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function handleUpdateError(payload) {
     updateFlowCompleted = false;
     updateRequestInFlight = false;
+    hideUpdateNotice();
     showUpdateProgressModal();
     setUpdateProgressTitle('Error');
     showUpdateProgressSpinner(false);
@@ -2194,6 +2236,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (scrcpyUpdateButton) {
       scrcpyUpdateButton.disabled = true;
     }
+    hideUpdateNotice();
     showUpdateProgressModal();
     setUpdateProgressTitle('actualizando');
     showUpdateProgressSpinner(true);
@@ -2227,8 +2270,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (scrcpyUpdateButton) {
           scrcpyUpdateButton.disabled = false;
         }
-        if (result.reason === 'up-to-date' && scrcpyUpdateNotice) {
-          scrcpyUpdateNotice.classList.add('is-hidden');
+        if (result.reason === 'up-to-date') {
+          hideUpdateNotice();
         }
       }
     } catch (error) {

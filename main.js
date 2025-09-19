@@ -271,6 +271,49 @@ function fetchJson(url, redirectCount = 0) {
   });
 }
 
+function extractChangelogSummary(raw) {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+
+  const lines = raw.split(/\r?\n/);
+  const startIndex = lines.findIndex((line) => line.trim().toLowerCase().startsWith('**scrcpy v'));
+  if (startIndex === -1) {
+    return raw.trim();
+  }
+
+  const result = [];
+  let encounteredList = false;
+
+  for (let index = startIndex; index < lines.length; index += 1) {
+    const originalLine = lines[index];
+    const trimmed = originalLine.trim();
+
+    if (index !== startIndex) {
+      if (!trimmed && encounteredList) {
+        break;
+      }
+      if (trimmed.startsWith('---')) {
+        break;
+      }
+      if (trimmed.startsWith('<a ')) {
+        break;
+      }
+      if (/^#+\s+/u.test(trimmed)) {
+        break;
+      }
+    }
+
+    result.push(trimmed ? originalLine.trimEnd() : '');
+    if (trimmed.startsWith('- ')) {
+      encounteredList = true;
+    }
+  }
+
+  const summary = result.join('\n').trim();
+  return summary || raw.trim();
+}
+
 async function fetchLatestRelease(force = false) {
   if (!force && latestReleaseCache) {
     return latestReleaseCache;
@@ -306,7 +349,8 @@ async function fetchLatestRelease(force = false) {
   const releaseName = typeof data.name === 'string' && data.name.trim()
     ? data.name.trim()
     : `scrcpy ${tagName || normalizeTag(normalizedVersion) || ''}`.trim();
-  const changelog = typeof data.body === 'string' ? data.body : '';
+  const rawChangelog = typeof data.body === 'string' ? data.body : '';
+  const changelog = extractChangelogSummary(rawChangelog);
 
   latestReleaseCache = {
     raw: data,
