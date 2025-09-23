@@ -695,17 +695,48 @@
     background: rgba(255, 255, 255, 0.1);
   }
 
-  .app-item-content::before {
-    content: '📱';
-    font-size: 16px;
-    width: 24px;
-    height: 24px;
+  .app-icon-wrapper {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
     flex-shrink: 0;
+  }
+
+  .app-icon-wrapper.is-placeholder {
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .app-icon {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .app-icon-placeholder {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .app-icon-wrapper.is-loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(6, 6, 6, 0.35);
+  }
+
+  .loading-spinner.icon-spinner {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-width: 2px;
   }
 
   .app-label {
@@ -2498,6 +2529,8 @@ window.addEventListener('DOMContentLoaded', () => {
   let frequentCollapsed = false;
   const pendingProcessingPackages = new Set();
   const pendingLabelUpdates = new Map();
+  const pendingIconProcessing = new Set();
+  const pendingIconUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
   const eventTargetsContextMenu = (event) => {
     if (!event) return false;
@@ -2545,6 +2578,8 @@ window.addEventListener('DOMContentLoaded', () => {
     let offScrcpyLifecycle = () => {};
     let offLabelStarted = () => {};
     let offLabelUpdated = () => {};
+    let offIconStarted = () => {};
+    let offIconUpdated = () => {};
     let offAudioStateChanged = () => {};
     if (typeof launcher.onScrcpyLifecycleEvent === 'function') {
       const unsubscribe = launcher.onScrcpyLifecycleEvent(handleScrcpyLifecycleEvent);
@@ -2635,10 +2670,71 @@ window.addEventListener('DOMContentLoaded', () => {
         }
       });
     }
+    if (typeof launcher.onPackageIconStarted === 'function') {
+      offIconStarted = launcher.onPackageIconStarted((pkg) => {
+        if (!pkg) return;
+        let changed = false;
+        let found = false;
+        allPackages = allPackages.map(app => {
+          if (!app || typeof app !== 'object') return app;
+          if (app.package !== pkg) return app;
+          found = true;
+          if (app.processingIcon) return app;
+          changed = true;
+          return { ...app, processingIcon: true };
+        });
+        if (!found) {
+          pendingIconProcessing.add(pkg);
+        } else {
+          pendingIconProcessing.delete(pkg);
+        }
+        if (changed) {
+          renderLists(allPackages);
+        }
+      });
+    }
+    if (typeof launcher.onPackageIconUpdated === 'function') {
+      offIconUpdated = launcher.onPackageIconUpdated((data = {}) => {
+        const pkg = data.package;
+        if (!pkg) return;
+        const success = Boolean(data && data.success);
+        const iconUrl = data && typeof data.icon === 'string' ? data.icon : null;
+        let changed = false;
+        let found = false;
+        allPackages = allPackages.map(app => {
+          if (!app || typeof app !== 'object') return app;
+          if (app.package !== pkg) return app;
+          found = true;
+          const next = { ...app, processingIcon: false };
+          if (success && iconUrl) {
+            next.icon = iconUrl;
+            next.hasIcon = true;
+          } else if (!app.icon) {
+            next.icon = null;
+            next.hasIcon = false;
+          }
+          if (app.processingIcon !== next.processingIcon || app.icon !== next.icon || app.hasIcon !== next.hasIcon) {
+            changed = true;
+          }
+          return next;
+        });
+        pendingIconProcessing.delete(pkg);
+        if (!found) {
+          pendingIconUpdates.set(pkg, { icon: iconUrl, success });
+        } else {
+          pendingIconUpdates.delete(pkg);
+        }
+        if (changed) {
+          renderLists(allPackages);
+        }
+      });
+    }
     window.addEventListener('beforeunload', () => {
       if (typeof offScrcpyLifecycle === 'function') offScrcpyLifecycle();
       if (typeof offLabelStarted === 'function') offLabelStarted();
       if (typeof offLabelUpdated === 'function') offLabelUpdated();
+      if (typeof offIconStarted === 'function') offIconStarted();
+      if (typeof offIconUpdated === 'function') offIconUpdated();
       if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
     });
   }
@@ -2786,6 +2882,12 @@ window.addEventListener('DOMContentLoaded', () => {
           next = { ...next, processing: true };
         }
       }
+      if (pendingIconProcessing.has(pkg)) {
+        pendingIconProcessing.delete(pkg);
+        if (!next.processingIcon) {
+          next = { ...next, processingIcon: true };
+        }
+      }
       if (pendingLabelUpdates.has(pkg)) {
         const update = pendingLabelUpdates.get(pkg) || {};
         pendingLabelUpdates.delete(pkg);
@@ -2799,6 +2901,24 @@ window.addEventListener('DOMContentLoaded', () => {
         };
         if (!success && !next.hasLabel) {
           candidate.hasLabel = false;
+        }
+        next = candidate;
+      }
+      if (pendingIconUpdates.has(pkg)) {
+        const update = pendingIconUpdates.get(pkg) || {};
+        pendingIconUpdates.delete(pkg);
+        const success = Boolean(update && update.success);
+        const iconUrl = update && typeof update.icon === 'string' ? update.icon : null;
+        const candidate = {
+          ...next,
+          processingIcon: false
+        };
+        if (success && iconUrl) {
+          candidate.icon = iconUrl;
+          candidate.hasIcon = true;
+        } else if (!next.icon) {
+          candidate.icon = null;
+          candidate.hasIcon = false;
         }
         next = candidate;
       }
@@ -3148,6 +3268,33 @@ window.addEventListener('DOMContentLoaded', () => {
     content.className = 'app-item-content';
     li.appendChild(content);
 
+    const iconWrapper = document.createElement('div');
+    iconWrapper.className = 'app-icon-wrapper';
+    if (app.icon) {
+      const iconImage = document.createElement('img');
+      iconImage.className = 'app-icon';
+      iconImage.decoding = 'async';
+      iconImage.loading = 'lazy';
+      iconImage.alt = '';
+      iconImage.src = app.icon;
+      iconWrapper.appendChild(iconImage);
+    } else {
+      iconWrapper.classList.add('is-placeholder');
+      const placeholder = document.createElement('span');
+      placeholder.className = 'app-icon-placeholder';
+      const fallback = (displayName || pkg || '').trim();
+      placeholder.textContent = fallback ? fallback[0].toUpperCase() : '📱';
+      iconWrapper.appendChild(placeholder);
+    }
+    if (app.processingIcon) {
+      iconWrapper.classList.add('is-loading');
+      const iconSpinner = document.createElement('span');
+      iconSpinner.className = 'loading-spinner icon-spinner';
+      iconSpinner.setAttribute('aria-hidden', 'true');
+      iconWrapper.appendChild(iconSpinner);
+    }
+    content.appendChild(iconWrapper);
+
     if (app.processing) {
       const spinner = document.createElement('span');
       spinner.className = 'loading-spinner';
@@ -3362,7 +3509,7 @@ window.addEventListener('DOMContentLoaded', () => {
   async function fetchAndRenderPackages(deviceId) {
     if (typeof launcher === 'undefined' || typeof launcher.listPackages !== 'function') return;
     const packages = await launcher.listPackages(deviceId);
-    allPackages = packages.map(app => ({ ...app, processing: false }));
+    allPackages = packages.map(app => ({ ...app, processing: false, processingIcon: false }));
     applyPendingPackageEvents();
     renderLists(allPackages);
   }
@@ -3481,7 +3628,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const demoApps = Array.from(allList.querySelectorAll('li')).map(li => ({
         package: li.getAttribute('data-package'),
         name: li.textContent,
-        processing: false
+        processing: false,
+        processingIcon: false
       }));
       allPackages = demoApps;
       renderLists(allPackages);
