@@ -104,23 +104,46 @@ async function ensureAapt2Available() {
 
 async function ensureSharpAvailable() {
   if (sharpInstance) return sharpInstance;
-  if (!ensureSharpAvailabilityPromise) {
-    const verifyOrInstall = (async () => {
-      const sharpPath = path.join(base, 'node_modules', 'sharp');
+  if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
+
+  const isSharpInstalled = async () => {
+    const searchRoots = [__dirname, base];
+    for (const root of searchRoots) {
+      if (!root) continue;
       try {
-        await fsp.access(sharpPath, fs.constants.F_OK);
+        require.resolve('sharp', { paths: [root] });
+        return true;
       } catch {
-        const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
+        /* ignore */
       }
-    })();
-    ensureSharpAvailabilityPromise = verifyOrInstall;
-    verifyOrInstall.finally(() => {
-      if (ensureSharpAvailabilityPromise === verifyOrInstall) {
-        ensureSharpAvailabilityPromise = null;
-      }
+    }
+    const modulePath = path.join(base, 'node_modules', 'sharp');
+    try {
+      await fsp.access(modulePath, fs.constants.F_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const verifyOrInstall = (async () => {
+    if (await isSharpInstalled()) return;
+    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
+    if (!(await isSharpInstalled())) {
+      throw new Error('Sharp no se instaló correctamente.');
+    }
+  })();
+
+  ensureSharpAvailabilityPromise = verifyOrInstall
+    .then(() => {
+      ensureSharpAvailabilityPromise = null;
+    })
+    .catch((error) => {
+      ensureSharpAvailabilityPromise = null;
+      throw error;
     });
-  }
+
   return ensureSharpAvailabilityPromise;
 }
 
@@ -189,8 +212,22 @@ async function getSharpInstance() {
   if (sharpInstance) return sharpInstance;
   try {
     await ensureSharpAvailable();
+    let resolvedSharp;
+    const searchRoots = [__dirname, base];
+    for (const root of searchRoots) {
+      if (!root) continue;
+      try {
+        resolvedSharp = require.resolve('sharp', { paths: [root] });
+        break;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!resolvedSharp) {
+      resolvedSharp = 'sharp';
+    }
     // eslint-disable-next-line global-require
-    sharpInstance = require('sharp');
+    sharpInstance = require(resolvedSharp);
     return sharpInstance;
   } catch (error) {
     console.error('No se pudo cargar sharp:', error);
