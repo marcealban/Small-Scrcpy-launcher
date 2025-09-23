@@ -106,45 +106,39 @@ async function ensureSharpAvailable() {
   if (sharpInstance) return sharpInstance;
   if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
 
-  const isSharpInstalled = async () => {
-    const searchRoots = [__dirname, base];
-    for (const root of searchRoots) {
-      if (!root) continue;
-      try {
-        require.resolve('sharp', { paths: [root] });
-        return true;
-      } catch {
-        /* ignore */
-      }
-    }
-    const modulePath = path.join(base, 'node_modules', 'sharp');
+  const modulePath = path.join(base, 'node_modules', 'sharp');
+  const ensurePromise = (async () => {
+    let needsInstall = false;
     try {
       await fsp.access(modulePath, fs.constants.F_OK);
-      return true;
     } catch {
-      return false;
+      needsInstall = true;
     }
-  };
 
-  const verifyOrInstall = (async () => {
-    if (await isSharpInstalled()) return;
-    const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
-    if (!(await isSharpInstalled())) {
-      throw new Error('Sharp no se instaló correctamente.');
+    if (!needsInstall) {
+      try {
+        require.resolve('sharp', { paths: [base, __dirname] });
+      } catch {
+        needsInstall = true;
+      }
     }
-  })();
 
-  ensureSharpAvailabilityPromise = verifyOrInstall
-    .then(() => {
+    if (needsInstall) {
+      const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      try {
+        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
+      } catch (error) {
+        console.error('No se pudo instalar sharp automáticamente:', error);
+        throw error;
+      }
+    }
+  })()
+    .finally(() => {
       ensureSharpAvailabilityPromise = null;
-    })
-    .catch((error) => {
-      ensureSharpAvailabilityPromise = null;
-      throw error;
     });
 
-  return ensureSharpAvailabilityPromise;
+  ensureSharpAvailabilityPromise = ensurePromise;
+  return ensurePromise;
 }
 
 async function ensureIconCacheDir() {
@@ -213,7 +207,7 @@ async function getSharpInstance() {
   try {
     await ensureSharpAvailable();
     let resolvedSharp;
-    const searchRoots = [__dirname, base];
+    const searchRoots = [base, __dirname];
     for (const root of searchRoots) {
       if (!root) continue;
       try {
