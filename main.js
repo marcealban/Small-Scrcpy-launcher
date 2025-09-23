@@ -103,47 +103,6 @@ async function ensureAapt2Available() {
   }
 }
 
-async function ensureSharpAvailable() {
-  if (sharpInstance) return;
-  if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
-
-  const modulePath = path.join(base, 'node_modules', 'sharp');
-  const ensurePromise = (async () => {
-    let hasSharp = false;
-    try {
-      await fsp.access(modulePath, fs.constants.F_OK);
-      hasSharp = true;
-    } catch {
-      try {
-        require.resolve('sharp', { paths: [base, __dirname] });
-        hasSharp = true;
-      } catch {
-        /* ignore */
-      }
-    }
-
-    if (!hasSharp) {
-      const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-      try {
-        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
-      } catch (error) {
-        console.error('No se pudo instalar sharp automáticamente:', error);
-        throw error;
-      }
-    }
-  })()
-    .catch((error) => {
-      console.error('No se pudo asegurar la disponibilidad de sharp:', error);
-      throw error;
-    })
-    .finally(() => {
-      ensureSharpAvailabilityPromise = null;
-    });
-
-  ensureSharpAvailabilityPromise = ensurePromise;
-  return ensurePromise;
-}
-
 async function ensureIconCacheDir() {
   try {
     await fsp.mkdir(ICON_CACHE_DIR, { recursive: true });
@@ -341,6 +300,53 @@ async function ensureJavaAvailable() {
   }
 
   return 'java';
+}
+
+async function ensureSharpAvailable() {
+  if (sharpInstance) return;
+  if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
+
+  const modulePath = path.join(base, 'node_modules', 'sharp');
+  const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+  const ensurePromise = (async () => {
+    let hasSharp = false;
+    try {
+      await fsp.access(modulePath, fs.constants.F_OK);
+      hasSharp = true;
+    } catch {
+      try {
+        require.resolve('sharp', { paths: [base, __dirname] });
+        hasSharp = true;
+      } catch {
+        try {
+          require.resolve('sharp');
+          hasSharp = true;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    if (!hasSharp) {
+      try {
+        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
+      } catch (error) {
+        console.error('No se pudo instalar sharp automáticamente:', error);
+        throw error;
+      }
+    }
+  })()
+    .catch((error) => {
+      console.error('No se pudo asegurar la disponibilidad de sharp:', error);
+      throw error;
+    })
+    .finally(() => {
+      ensureSharpAvailabilityPromise = null;
+    });
+
+  ensureSharpAvailabilityPromise = ensurePromise;
+  return ensurePromise;
 }
 
 async function ensureApktoolAvailable() {
