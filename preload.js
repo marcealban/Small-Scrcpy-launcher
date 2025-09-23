@@ -55,6 +55,18 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('package-label-updated', subscription);
     return () => ipcRenderer.removeListener('package-label-updated', subscription);
   },
+  onPackageIconStarted: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, pkg) => callback(pkg);
+    ipcRenderer.on('package-icon-started', subscription);
+    return () => ipcRenderer.removeListener('package-icon-started', subscription);
+  },
+  onPackageIconUpdated: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, data) => callback(data);
+    ipcRenderer.on('package-icon-updated', subscription);
+    return () => ipcRenderer.removeListener('package-icon-updated', subscription);
+  },
   onAudioStateChanged: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const subscription = (_event, state) => callback(state);
