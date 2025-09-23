@@ -25,6 +25,8 @@ const queuedLabelPackages = new Set();
 let isProcessingLabels = false;
 const TEMP_APK_NAME = '__tmp_app_label.apk';
 let appIconCache = null;
+let sharpInstance = null;
+let ensureSharpAvailabilityPromise = null;
 const iconQueue = [];
 const queuedIconPackages = new Set();
 const failedIconPackages = new Set();
@@ -100,6 +102,28 @@ async function ensureAapt2Available() {
   }
 }
 
+async function ensureSharpAvailable() {
+  if (sharpInstance) return sharpInstance;
+  if (!ensureSharpAvailabilityPromise) {
+    const verifyOrInstall = (async () => {
+      const sharpPath = path.join(base, 'node_modules', 'sharp');
+      try {
+        await fsp.access(sharpPath, fs.constants.F_OK);
+      } catch {
+        const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
+      }
+    })();
+    ensureSharpAvailabilityPromise = verifyOrInstall;
+    verifyOrInstall.finally(() => {
+      if (ensureSharpAvailabilityPromise === verifyOrInstall) {
+        ensureSharpAvailabilityPromise = null;
+      }
+    });
+  }
+  return ensureSharpAvailabilityPromise;
+}
+
 async function ensureIconCacheDir() {
   try {
     await fsp.mkdir(ICON_CACHE_DIR, { recursive: true });
@@ -161,11 +185,10 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-let sharpInstance = null;
-
-function getSharpInstance() {
+async function getSharpInstance() {
   if (sharpInstance) return sharpInstance;
   try {
+    await ensureSharpAvailable();
     // eslint-disable-next-line global-require
     sharpInstance = require('sharp');
     return sharpInstance;
@@ -1114,7 +1137,7 @@ async function saveIconToCache(pkg, sourcePath) {
     if (extension === '.png') {
       await fsp.copyFile(sourcePath, destination);
     } else {
-      const sharp = getSharpInstance();
+      const sharp = await getSharpInstance();
       if (!sharp) {
         throw new Error('Sharp no disponible para convertir iconos.');
       }
@@ -1530,7 +1553,7 @@ async function resolveLayerReference(reference, decodedDirs) {
 }
 
 async function composeAdaptiveIcon(layers, outputPath) {
-  const sharp = getSharpInstance();
+  const sharp = await getSharpInstance();
   if (!sharp) throw new Error('Sharp no disponible para componer iconos.');
   const size = 512;
   let baseImage;
@@ -1607,6 +1630,7 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
 
 async function extractIconForPackage(pkg) {
   if (!pkg) return null;
+  await ensureSharpAvailable();
   const tempDir = await fsp.mkdtemp(path.join(base, `${ICON_TEMP_PREFIX}${sanitizePackageForTemp(pkg)}_`));
   const localApks = [];
   try {
