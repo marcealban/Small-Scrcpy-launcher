@@ -1165,11 +1165,22 @@ function getCachedIconUrl(pkg) {
   }
 }
 
-async function saveIconToCache(pkg, sourcePath) {
+async function saveIconToCache(pkg, sourcePath, cleanupPaths = []) {
   if (!pkg || !sourcePath) return null;
+  const cleanupTargets = new Set();
+  if (Array.isArray(cleanupPaths)) {
+    cleanupPaths.forEach((target) => {
+      if (typeof target === 'string' && target.trim()) {
+        cleanupTargets.add(target);
+      }
+    });
+  } else if (typeof cleanupPaths === 'string' && cleanupPaths.trim()) {
+    cleanupTargets.add(cleanupPaths);
+  }
+  let destination = null;
   try {
     const cacheDir = await ensureIconCacheDir();
-    const destination = path.join(cacheDir, `${pkg}.png`);
+    destination = path.join(cacheDir, `${pkg}.png`);
     const extension = path.extname(sourcePath).toLowerCase();
     if (extension === '.png') {
       await fsp.copyFile(sourcePath, destination);
@@ -1187,6 +1198,19 @@ async function saveIconToCache(pkg, sourcePath) {
   } catch (error) {
     console.error(`No se pudo guardar el icono para ${pkg}:`, error);
     return null;
+  } finally {
+    const removals = [];
+    cleanupTargets.forEach((target) => {
+      if (!target || target === destination || target === sourcePath) return;
+      removals.push(removePathIfExists(target));
+    });
+    if (removals.length) {
+      try {
+        await Promise.all(removals);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
 
@@ -1552,6 +1576,54 @@ function findRasterResource(decodedDirs, resource) {
   return null;
 }
 
+function findVectorResource(decodedDirs, resource) {
+  if (!resource) return null;
+  const { type, name } = resource;
+  const folders = buildResourceSearchFolders(type);
+  for (const dir of decodedDirs) {
+    const resDir = path.join(dir, 'res');
+    if (!fileExistsSync(resDir)) continue;
+    for (const folder of folders) {
+      const folderPath = path.join(resDir, folder);
+      const candidate = path.join(folderPath, `${name}.xml`);
+      if (fileExistsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+function isVectorDrawableFile(filePath) {
+  if (!filePath) return false;
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    return /<\s*vector\b/i.test(content);
+  } catch {
+    return false;
+  }
+}
+
+async function rasterizeVectorDrawable(vectorPath) {
+  if (!vectorPath || !isVectorDrawableFile(vectorPath)) return null;
+  const density = ICON_DENSITY_ORDER.includes('xxxhdpi') ? 'xxxhdpi' : ICON_DENSITY_ORDER[0] || 'xxxhdpi';
+  const directory = path.dirname(vectorPath);
+  const baseName = path.basename(vectorPath, path.extname(vectorPath) || '.xml');
+  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const outputPath = path.join(directory, `${baseName}_${density}_${uniqueSuffix}.png`);
+  const command = `${aapt2} convert --output-format png --output "${outputPath}" --density=${density} "${vectorPath}"`;
+  const result = await run(command, { cwd: directory });
+  if (!fileExistsSync(outputPath)) {
+    if (result && typeof result === 'string' && result.trim()) {
+      console.error(`No se pudo rasterizar el drawable vectorial ${vectorPath}: ${result.trim()}`);
+    } else {
+      console.error(`No se pudo rasterizar el drawable vectorial ${vectorPath}.`);
+    }
+    return null;
+  }
+  return outputPath;
+}
+
 async function resolveLayerReference(reference, decodedDirs) {
   if (!reference) return null;
   const parsed = parseResourceReference(reference);
@@ -1585,6 +1657,13 @@ async function resolveLayerReference(reference, decodedDirs) {
   const rasterPath = findRasterResource(decodedDirs, { type: parsed.type, name: parsed.name });
   if (rasterPath) {
     return { file: rasterPath };
+  }
+  const vectorPath = findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name });
+  if (vectorPath) {
+    const rasterizedPath = await rasterizeVectorDrawable(vectorPath);
+    if (rasterizedPath) {
+      return { file: rasterizedPath, tempFiles: [rasterizedPath] };
+    }
   }
   return null;
 }
@@ -1660,9 +1739,24 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
     background = { color: { r: 0, g: 0, b: 0, alpha: 0 } };
   }
 
+  const cleanupTargets = new Set();
+  const registerLayerTempFiles = (layer) => {
+    if (!layer || typeof layer !== 'object') return;
+    const { tempFiles } = layer;
+    if (!Array.isArray(tempFiles)) return;
+    tempFiles.forEach((filePath) => {
+      if (typeof filePath === 'string' && filePath.trim()) {
+        cleanupTargets.add(filePath);
+      }
+    });
+  };
+  registerLayerTempFiles(background);
+  registerLayerTempFiles(foreground);
+  registerLayerTempFiles(monochrome);
+
   const outputPath = path.join(tempDir, 'icono_final.png');
   await composeAdaptiveIcon({ background, foreground }, outputPath);
-  return saveIconToCache(pkg, outputPath);
+  return saveIconToCache(pkg, outputPath, Array.from(cleanupTargets));
 }
 
 async function extractIconForPackage(pkg) {
