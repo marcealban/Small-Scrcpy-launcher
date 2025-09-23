@@ -49,6 +49,7 @@ const AAPT2_FILENAME = 'aapt2.exe';
 const ICON_CACHE_DIR_NAME = 'cache_iconos';
 const ICON_CACHE_DIR = path.join(base, ICON_CACHE_DIR_NAME);
 const ICON_TEMP_PREFIX = 'TEMP_ICON_';
+const VECTOR_TEMP_PREFIX = 'TEMP_VECTOR_ICON_';
 const ICON_DENSITY_ORDER = ['xxhdpi', 'xxxhdpi', 'xhdpi', 'hdpi', 'mdpi'];
 const ICON_LAYER_EXTENSIONS = ['.png', '.webp', '.jpg', '.jpeg'];
 
@@ -1196,7 +1197,7 @@ async function saveIconToCache(pkg, sourcePath, cleanupPaths = []) {
   } finally {
     const removals = [];
     cleanupTargets.forEach((target) => {
-      if (!target || target === destination || target === sourcePath) return;
+      if (!target || target === destination) return;
       removals.push(removePathIfExists(target));
     });
     if (removals.length) {
@@ -1652,13 +1653,37 @@ function findXmlDrawableResource(decodedDirs, resource) {
   return null;
 }
 
+function extractXmlRootTag(xmlContent) {
+  if (typeof xmlContent !== 'string') return null;
+  const regex = /<\s*([a-zA-Z0-9._:-]+)/g;
+  let match = regex.exec(xmlContent);
+  while (match) {
+    const tag = match[1];
+    if (tag) {
+      return tag;
+    }
+    match = regex.exec(xmlContent);
+  }
+  return null;
+}
+
 async function rasterizeXmlDrawable(xmlPath) {
   if (!xmlPath || path.extname(xmlPath).toLowerCase() !== '.xml') return null;
-  const density = ICON_DENSITY_ORDER.includes('xxxhdpi') ? 'xxxhdpi' : ICON_DENSITY_ORDER[0] || 'xxxhdpi';
-  const directory = path.dirname(xmlPath);
-  const baseName = path.basename(xmlPath, path.extname(xmlPath) || '.xml');
-  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const outputPath = path.join(directory, `${baseName}_${density}_${uniqueSuffix}.png`);
+  let xmlContent;
+  try {
+    xmlContent = await fsp.readFile(xmlPath, 'utf8');
+  } catch {
+    return null;
+  }
+  const rootTag = extractXmlRootTag(xmlContent);
+  if (!rootTag) return null;
+  const normalizedRoot = rootTag.toLowerCase();
+  if (normalizedRoot !== 'vector' && normalizedRoot !== 'animated-vector') {
+    return null;
+  }
+  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const outputPath = path.join(base, `${VECTOR_TEMP_PREFIX}${uniqueSuffix}.png`);
+  const resolvedXmlPath = path.resolve(xmlPath);
   try {
     await spawnAsync(aapt2ExecutablePath, [
       'convert',
@@ -1666,15 +1691,16 @@ async function rasterizeXmlDrawable(xmlPath) {
       'png',
       '--output',
       outputPath,
-      `--density=${density}`,
-      xmlPath,
-    ], { cwd: directory });
+      resolvedXmlPath,
+    ], { cwd: base });
   } catch (error) {
     console.error(`No se pudo rasterizar el drawable XML ${xmlPath}:`, error);
+    await removePathIfExists(outputPath);
     return null;
   }
   if (!fileExistsSync(outputPath)) {
     console.error(`No se pudo rasterizar el drawable XML ${xmlPath}.`);
+    await removePathIfExists(outputPath);
     return null;
   }
   return outputPath;
@@ -1720,11 +1746,44 @@ async function resolveLayerReference(reference, decodedDirs) {
   if (rasterPath) {
     return { file: rasterPath };
   }
-  let xmlDrawablePath = findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name });
-  if (!xmlDrawablePath) {
-    xmlDrawablePath = findXmlDrawableResource(decodedDirs, { type: parsed.type, name: parsed.name });
+  const xmlCandidates = [];
+  const seenCandidates = new Set();
+  const registerCandidate = (candidate) => {
+    if (!candidate) return;
+    const resolved = path.resolve(candidate);
+    if (seenCandidates.has(resolved)) return;
+    seenCandidates.add(resolved);
+    xmlCandidates.push(candidate);
+  };
+  registerCandidate(findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name }));
+  registerCandidate(findXmlDrawableResource(decodedDirs, { type: parsed.type, name: parsed.name }));
+  for (const dir of decodedDirs) {
+    const resDir = path.join(dir, 'res');
+    if (!fileExistsSync(resDir)) continue;
+    const searchFolders = buildResourceSearchFolders(parsed.type);
+    for (const folder of searchFolders) {
+      const candidate = path.join(resDir, folder, `${parsed.name}.xml`);
+      if (fileExistsSync(candidate)) {
+        registerCandidate(candidate);
+      }
+    }
+    let entries = [];
+    try {
+      entries = fs.readdirSync(resDir, { withFileTypes: true });
+    } catch {
+      entries = [];
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const lower = entry.name.toLowerCase();
+      if (!lower.startsWith('mipmap') && !lower.startsWith('drawable')) continue;
+      const candidate = path.join(resDir, entry.name, `${parsed.name}.xml`);
+      if (fileExistsSync(candidate)) {
+        registerCandidate(candidate);
+      }
+    }
   }
-  if (xmlDrawablePath) {
+  for (const xmlDrawablePath of xmlCandidates) {
     const rasterizedPath = await rasterizeXmlDrawable(xmlDrawablePath);
     if (rasterizedPath) {
       return { file: rasterizedPath, tempFiles: [rasterizedPath] };
@@ -1821,6 +1880,7 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
 
   const outputPath = path.join(tempDir, 'icono_final.png');
   await composeAdaptiveIcon({ background, foreground }, outputPath);
+  cleanupTargets.add(outputPath);
   return saveIconToCache(pkg, outputPath, Array.from(cleanupTargets));
 }
 
