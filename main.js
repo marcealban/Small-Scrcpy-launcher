@@ -18,6 +18,7 @@ const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPat
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
 const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
+const aapt2ExecutablePath = process.platform === 'win32' ? path.join(base, 'aapt2.exe') : 'aapt2';
 let PREF_PATH;
 let appLabelCache = null;
 const labelQueue = [];
@@ -1645,31 +1646,29 @@ function findXmlDrawableResource(decodedDirs, resource) {
   return null;
 }
 
-function isVectorDrawableFile(filePath) {
-  if (!filePath) return false;
-  try {
-    const content = fs.readFileSync(filePath, 'utf8');
-    return /<\s*vector\b/i.test(content);
-  } catch {
-    return false;
-  }
-}
-
-async function rasterizeVectorDrawable(vectorPath) {
-  if (!vectorPath || !isVectorDrawableFile(vectorPath)) return null;
+async function rasterizeXmlDrawable(xmlPath) {
+  if (!xmlPath || path.extname(xmlPath).toLowerCase() !== '.xml') return null;
   const density = ICON_DENSITY_ORDER.includes('xxxhdpi') ? 'xxxhdpi' : ICON_DENSITY_ORDER[0] || 'xxxhdpi';
-  const directory = path.dirname(vectorPath);
-  const baseName = path.basename(vectorPath, path.extname(vectorPath) || '.xml');
+  const directory = path.dirname(xmlPath);
+  const baseName = path.basename(xmlPath, path.extname(xmlPath) || '.xml');
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const outputPath = path.join(directory, `${baseName}_${density}_${uniqueSuffix}.png`);
-  const command = `${aapt2} convert --output-format png --output "${outputPath}" --density=${density} "${vectorPath}"`;
-  const result = await run(command, { cwd: directory });
+  try {
+    await spawnAsync(aapt2ExecutablePath, [
+      'convert',
+      '--output-format',
+      'png',
+      '--output',
+      outputPath,
+      `--density=${density}`,
+      xmlPath,
+    ], { cwd: directory });
+  } catch (error) {
+    console.error(`No se pudo rasterizar el drawable XML ${xmlPath}:`, error);
+    return null;
+  }
   if (!fileExistsSync(outputPath)) {
-    if (result && typeof result === 'string' && result.trim()) {
-      console.error(`No se pudo rasterizar el drawable vectorial ${vectorPath}: ${result.trim()}`);
-    } else {
-      console.error(`No se pudo rasterizar el drawable vectorial ${vectorPath}.`);
-    }
+    console.error(`No se pudo rasterizar el drawable XML ${xmlPath}.`);
     return null;
   }
   return outputPath;
@@ -1685,7 +1684,7 @@ async function resolveLayerReference(reference, decodedDirs) {
       const candidate = path.join(dir, normalized);
       if (!fileExistsSync(candidate)) continue;
       if (candidate.toLowerCase().endsWith('.xml')) {
-        const rasterized = await rasterizeVectorDrawable(candidate);
+        const rasterized = await rasterizeXmlDrawable(candidate);
         if (rasterized) {
           return { file: rasterized, tempFiles: [rasterized] };
         }
@@ -1715,12 +1714,12 @@ async function resolveLayerReference(reference, decodedDirs) {
   if (rasterPath) {
     return { file: rasterPath };
   }
-  let vectorPath = findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name });
-  if (!vectorPath) {
-    vectorPath = findXmlDrawableResource(decodedDirs, { type: parsed.type, name: parsed.name });
+  let xmlDrawablePath = findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name });
+  if (!xmlDrawablePath) {
+    xmlDrawablePath = findXmlDrawableResource(decodedDirs, { type: parsed.type, name: parsed.name });
   }
-  if (vectorPath) {
-    const rasterizedPath = await rasterizeVectorDrawable(vectorPath);
+  if (xmlDrawablePath) {
+    const rasterizedPath = await rasterizeXmlDrawable(xmlDrawablePath);
     if (rasterizedPath) {
       return { file: rasterizedPath, tempFiles: [rasterizedPath] };
     }
