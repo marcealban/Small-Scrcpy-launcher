@@ -6,6 +6,10 @@ const windowTracker = require('./windowTracker');
 const fs = require('fs');
 const https = require('https');
 const { pipeline } = require('stream');
+const { promisify } = require('util');
+const yauzl = require('yauzl');
+
+const pipelineAsync = promisify(pipeline);
 
 const WINDOW_WIDTH = 432;
 const WINDOW_HEIGHT = 648;
@@ -1617,20 +1621,86 @@ async function extractFileFromApk(apkPath, resourcePath, destinationDir) {
   console.log(`📦 Extrayendo: ${normalizedResource} de ${path.basename(apkPath)}`);
 
   try {
-    await spawnAsync('tar', ['-xf', apkPath, normalizedResource], { cwd: destinationDir });
+    const extractedPath = await extractZipEntry(apkPath, normalizedResource, destinationDir);
+    if (extractedPath) {
+      console.log(`✅ Extraído exitosamente: ${extractedPath}`);
+      return extractedPath;
+    }
+
+    const fallbackPath = path.join(destinationDir, normalizedResource.split('/').join(path.sep));
+    console.log(`❌ Archivo no encontrado después de extracción: ${fallbackPath}`);
+    return null;
   } catch (error) {
     console.log(`❌ No se pudo extraer ${resourcePath}: ${error.message}`);
     return null;
   }
+}
 
-  const extractedPath = path.join(destinationDir, normalizedResource.split('/').join(path.sep));
-  if (fileExistsSync(extractedPath)) {
-    console.log(`✅ Extraído exitosamente: ${extractedPath}`);
-    return extractedPath;
-  }
+async function extractZipEntry(zipPath, entryName, destinationDir) {
+  const normalizedEntry = entryName.replace(/\\/g, '/');
+  const targetPath = path.join(destinationDir, normalizedEntry.split('/').join(path.sep));
+  const targetDir = path.dirname(targetPath);
 
-  console.log(`❌ Archivo no encontrado después de extracción: ${extractedPath}`);
-  return null;
+  await fsp.mkdir(targetDir, { recursive: true });
+
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipPath, { lazyEntries: true }, (openError, zipfile) => {
+      if (openError) {
+        reject(openError);
+        return;
+      }
+
+      let finished = false;
+      const closeZipfile = () => {
+        try {
+          zipfile.close();
+        } catch {
+          /* ignore */
+        }
+      };
+      const resolveOnce = (value) => {
+        if (finished) return;
+        finished = true;
+        closeZipfile();
+        resolve(value);
+      };
+      const rejectOnce = (error) => {
+        if (finished) return;
+        finished = true;
+        closeZipfile();
+        reject(error);
+      };
+
+      zipfile.on('error', rejectOnce);
+      zipfile.on('end', () => resolveOnce(null));
+
+      zipfile.readEntry();
+      zipfile.on('entry', (entry) => {
+        const currentName = entry.fileName.replace(/\\/g, '/');
+        if (currentName !== normalizedEntry) {
+          zipfile.readEntry();
+          return;
+        }
+
+        if (currentName.endsWith('/')) {
+          resolveOnce(null);
+          return;
+        }
+
+        zipfile.openReadStream(entry, (streamError, readStream) => {
+          if (streamError) {
+            rejectOnce(streamError);
+            return;
+          }
+
+          const writeStream = fs.createWriteStream(targetPath);
+          pipelineAsync(readStream, writeStream)
+            .then(() => resolveOnce(targetPath))
+            .catch(rejectOnce);
+        });
+      });
+    });
+  });
 }
 
 async function decodeApkFile(apkPath, outputDir) {
