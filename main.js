@@ -49,7 +49,7 @@ const AAPT2_FILENAME = 'aapt2.exe';
 const ICON_CACHE_DIR_NAME = 'cache_iconos';
 const ICON_CACHE_DIR = path.join(base, ICON_CACHE_DIR_NAME);
 const ICON_TEMP_PREFIX = 'TEMP_ICON_';
-const VECTOR_TEMP_PREFIX = 'TEMP_VECTOR_ICON_';
+const XML_DRAWABLE_TEMP_PREFIX = 'TEMP_XML_DRAWABLE_';
 const ICON_DENSITY_ORDER = ['xxhdpi', 'xxxhdpi', 'xhdpi', 'hdpi', 'mdpi'];
 const ICON_LAYER_EXTENSIONS = ['.png', '.webp', '.jpg', '.jpeg'];
 
@@ -1193,14 +1193,9 @@ async function saveIconToCache(pkg, sourcePath, cleanupPaths = []) {
     cleanupTargets.add(cleanupPaths);
   }
   if (typeof sourcePath === 'string' && sourcePath.trim()) {
-    const dirname = path.dirname(sourcePath);
     const basename = path.basename(sourcePath);
     const lowerExtension = path.extname(basename).toLowerCase();
-    if (
-      dirname === base
-      && lowerExtension === '.png'
-      && basename.startsWith(VECTOR_TEMP_PREFIX)
-    ) {
+    if (lowerExtension === '.png' && basename.startsWith(XML_DRAWABLE_TEMP_PREFIX)) {
       cleanupTargets.add(sourcePath);
     }
   }
@@ -1663,14 +1658,12 @@ async function rasterizeXmlDrawable(xmlPath) {
   } catch {
     return null;
   }
+  if (typeof xmlContent !== 'string' || !xmlContent.trim()) return null;
   const rootTag = extractXmlRootTag(xmlContent);
   if (!rootTag) return null;
-  const normalizedRoot = rootTag.toLowerCase();
-  if (normalizedRoot !== 'vector' && normalizedRoot !== 'animated-vector') {
-    return null;
-  }
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  const outputPath = path.join(base, `${VECTOR_TEMP_PREFIX}${uniqueSuffix}.png`);
+  const outputDir = path.dirname(xmlPath);
+  const outputPath = path.join(outputDir, `${XML_DRAWABLE_TEMP_PREFIX}${uniqueSuffix}.png`);
   const resolvedXmlPath = path.resolve(xmlPath);
   try {
     await spawnAsync(aapt2ExecutablePath, [
@@ -1698,6 +1691,38 @@ async function resolveLayerReference(reference, decodedDirs) {
   if (!reference) return null;
   const parsed = parseResourceReference(reference);
   if (!parsed) return null;
+  const tempFiles = [];
+  const registerTempFile = (filePath) => {
+    if (typeof filePath !== 'string') return;
+    const trimmed = filePath.trim();
+    if (!trimmed) return;
+    tempFiles.push(trimmed);
+  };
+  const withTempFiles = (result) => {
+    if (!result) return result;
+    if (!tempFiles.length && !Array.isArray(result.tempFiles)) {
+      return result;
+    }
+    const seen = new Set();
+    const combined = [];
+    const pushUnique = (filePath) => {
+      if (typeof filePath !== 'string') return;
+      const trimmed = filePath.trim();
+      if (!trimmed || seen.has(trimmed)) return;
+      seen.add(trimmed);
+      combined.push(trimmed);
+    };
+    if (Array.isArray(result.tempFiles)) {
+      result.tempFiles.forEach(pushUnique);
+    }
+    tempFiles.forEach(pushUnique);
+    if (!combined.length) {
+      const clone = { ...result };
+      delete clone.tempFiles;
+      return clone;
+    }
+    return { ...result, tempFiles: combined };
+  };
   if (parsed.type === 'path') {
     const normalized = parsed.path.split('/').join(path.sep);
     for (const dir of decodedDirs) {
@@ -1706,11 +1731,12 @@ async function resolveLayerReference(reference, decodedDirs) {
       if (candidate.toLowerCase().endsWith('.xml')) {
         const rasterized = await rasterizeXmlDrawable(candidate);
         if (rasterized) {
-          return { file: rasterized, tempFiles: [rasterized] };
+          registerTempFile(rasterized);
+          return withTempFiles({ file: rasterized });
         }
         continue;
       }
-      return { file: candidate };
+      return withTempFiles({ file: candidate });
     }
     return null;
   }
@@ -1719,26 +1745,27 @@ async function resolveLayerReference(reference, decodedDirs) {
       const androidColor = resolveAndroidColor(parsed.name);
       const parsedColor = androidColor ? parseColorValue(androidColor) || androidColor : null;
       if (parsedColor) {
-        return { color: parsedColor };
+        return withTempFiles({ color: parsedColor });
       }
       return null;
     }
     const colorValue = await resolveColorResource(decodedDirs, parsed.name);
     const parsedColor = colorValue ? parseColorValue(colorValue) : null;
     if (parsedColor) {
-      return { color: parsedColor };
+      return withTempFiles({ color: parsedColor });
     }
     return null;
   }
   const rasterPath = findRasterResource(decodedDirs, { type: parsed.type, name: parsed.name });
   if (rasterPath) {
-    return { file: rasterPath };
+    return withTempFiles({ file: rasterPath });
   }
   const xmlCandidates = collectEquivalentXmlDrawables(decodedDirs, { type: parsed.type, name: parsed.name });
   for (const xmlDrawablePath of xmlCandidates) {
     const rasterizedPath = await rasterizeXmlDrawable(xmlDrawablePath);
     if (rasterizedPath) {
-      return { file: rasterizedPath, tempFiles: [rasterizedPath] };
+      registerTempFile(rasterizedPath);
+      return withTempFiles({ file: rasterizedPath });
     }
   }
   return null;
