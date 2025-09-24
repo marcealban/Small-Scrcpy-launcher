@@ -170,14 +170,25 @@ async function getSharpInstance() {
   try {
     await ensureSharpAvailable();
     if (sharpInstance) return sharpInstance;
-    let resolvedSharp;
     try {
-      resolvedSharp = require.resolve('sharp', { paths: [base, __dirname] });
-    } catch {
-      resolvedSharp = 'sharp';
+      // eslint-disable-next-line global-require
+      sharpInstance = require('sharp');
+    } catch (requireError) {
+      if (!requireError || requireError.code !== 'MODULE_NOT_FOUND') {
+        throw requireError;
+      }
+      let resolvedSharp;
+      try {
+        resolvedSharp = require.resolve('sharp', { paths: [base, __dirname] });
+      } catch (resolveError) {
+        if (!resolveError || resolveError.code === 'MODULE_NOT_FOUND') {
+          throw requireError;
+        }
+        throw resolveError;
+      }
+      // eslint-disable-next-line global-require
+      sharpInstance = require(resolvedSharp);
     }
-    // eslint-disable-next-line global-require
-    sharpInstance = require(resolvedSharp);
     return sharpInstance;
   } catch (error) {
     console.error('No se pudo cargar sharp:', error);
@@ -305,35 +316,45 @@ async function ensureJavaAvailable() {
 }
 
 async function ensureSharpAvailable() {
-  if (sharpInstance) return;
+  if (sharpInstance) return sharpInstance;
   if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
 
   const modulePath = path.join(base, 'node_modules', 'sharp');
   const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-  const ensurePromise = (async () => {
-    let hasSharp = false;
+  const checkSharpInstalled = async () => {
     try {
       await fsp.access(modulePath, fs.constants.F_OK);
-      hasSharp = true;
+      return true;
     } catch {
       try {
         require.resolve('sharp', { paths: [base, __dirname] });
-        hasSharp = true;
+        return true;
       } catch (resolveError) {
-        try {
-          require.resolve('sharp');
-          hasSharp = true;
-        } catch {
-          if (resolveError && resolveError.code !== 'MODULE_NOT_FOUND') {
-            throw resolveError;
-          }
+        if (resolveError && resolveError.code !== 'MODULE_NOT_FOUND') {
+          throw resolveError;
+        }
+      }
+      try {
+        require.resolve('sharp');
+        return true;
+      } catch (resolveError) {
+        if (resolveError && resolveError.code !== 'MODULE_NOT_FOUND') {
+          throw resolveError;
         }
       }
     }
+    return false;
+  };
 
-    if (!hasSharp) {
-      await spawnAsync(npmCommand, ['install', 'sharp', '--no-audit', '--no-fund'], { cwd: base });
+  const ensurePromise = (async () => {
+    if (await checkSharpInstalled()) {
+      return;
+    }
+    await spawnAsync(npmCommand, ['install', 'sharp', '--no-audit', '--no-fund'], { cwd: base });
+    const installed = await checkSharpInstalled();
+    if (!installed) {
+      throw new Error('Sharp no se instaló correctamente.');
     }
   })()
     .catch((error) => {
