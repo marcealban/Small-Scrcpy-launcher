@@ -28,7 +28,7 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 let appIconCache = null;
 let sharpInstance = null;
 let ensureSharpAvailabilityPromise = null;
-let cachedVd2svgPath = null;
+let cachedVd2svgModule = null;
 let ensureVd2svgPromise = null;
 const iconQueue = [];
 const queuedIconPackages = new Set();
@@ -107,17 +107,40 @@ async function ensureAapt2Available() {
   }
 }
 
-function resolveVd2svgBinaryPath() {
-  const candidates = [];
-  if (process.platform === 'win32') {
-    candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg.cmd'));
-    candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg.ps1'));
+function loadVectorDrawableSvgModule() {
+  const candidateBases = [];
+  if (typeof base === 'string' && base.trim()) {
+    candidateBases.push(base.trim());
   }
-  candidates.push(path.join(base, 'node_modules', '.bin', process.platform === 'win32' ? 'vd2svg.cmd' : 'vd2svg'));
-  candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg'));
-  for (const candidate of candidates) {
-    if (fileExistsSync(candidate)) {
-      return candidate;
+  candidateBases.push(__dirname);
+  try {
+    const cwd = process.cwd();
+    if (typeof cwd === 'string' && cwd.trim()) {
+      candidateBases.push(cwd.trim());
+    }
+  } catch {
+    // ignore inability to resolve cwd
+  }
+  const seen = new Set();
+  for (const candidate of candidateBases) {
+    if (!candidate || seen.has(candidate)) continue;
+    seen.add(candidate);
+    try {
+      const resolved = require.resolve('vector-drawable-svg', { paths: [candidate] });
+      // eslint-disable-next-line global-require, import/no-dynamic-require
+      return require(resolved);
+    } catch (error) {
+      if (error && error.code !== 'MODULE_NOT_FOUND') {
+        console.error(`No se pudo cargar vector-drawable-svg desde ${candidate}:`, error);
+      }
+    }
+  }
+  try {
+    // eslint-disable-next-line global-require
+    return require('vector-drawable-svg');
+  } catch (error) {
+    if (error && error.code !== 'MODULE_NOT_FOUND') {
+      console.error('Error cargando vector-drawable-svg:', error);
     }
   }
   return null;
@@ -125,10 +148,10 @@ function resolveVd2svgBinaryPath() {
 
 async function ensureVd2svgAvailable() {
   const resolveCached = () => {
-    const resolved = cachedVd2svgPath || resolveVd2svgBinaryPath();
-    if (resolved && fileExistsSync(resolved)) {
-      cachedVd2svgPath = resolved;
-      return resolved;
+    const resolved = cachedVd2svgModule || loadVectorDrawableSvgModule();
+    if (resolved && typeof resolved.transform === 'function') {
+      cachedVd2svgModule = resolved;
+      return cachedVd2svgModule;
     }
     return null;
   };
@@ -164,12 +187,13 @@ async function ensureVd2svgAvailable() {
     return null;
   }
 
-  const installedPath = resolveCached();
-  if (installedPath) {
+  const installedModule = resolveCached();
+  if (installedModule) {
     console.log('✅ vector-drawable-svg instalado correctamente');
-    return installedPath;
+    return installedModule;
   }
 
+  console.error('❌ No se pudo cargar vector-drawable-svg tras la instalación.');
   return null;
 }
 
@@ -1930,6 +1954,8 @@ function buildResourceSearchFolders(type) {
     folders.push(`${baseType}-${density}`);
     folders.push(`${baseType}-${density}-v4`);
   });
+  folders.push(`${baseType}-anydpi-v21`);
+  folders.push(`${baseType}-anydpi-v24`);
   folders.push(`${baseType}-anydpi-v26`);
   folders.push(`${baseType}-nodpi`);
   folders.push(baseType);
@@ -1962,23 +1988,28 @@ function findRasterResource(decodedDirs, resource) {
 async function processVectorDrawable(vectorXmlPath, iconBaseName, tempDir) {
   console.log(`🔧 Procesando drawable vectorial: ${vectorXmlPath}`);
 
-  const vd2svgPath = await ensureVd2svgAvailable();
-  if (!vd2svgPath) {
-    console.error('❌ No se pudo obtener la herramienta vd2svg');
+  const vectorDrawableSvg = await ensureVd2svgAvailable();
+  if (!vectorDrawableSvg || typeof vectorDrawableSvg.transform !== 'function') {
+    console.error('❌ No se pudo cargar la librería vector-drawable-svg');
     return null;
   }
 
-  const svgPath = path.join(tempDir, `${iconBaseName}_vector.svg`);
-  const pngPath = path.join(tempDir, `${iconBaseName}_vector.png`);
+  const sanitizedBaseName = sanitizePackageForTemp(iconBaseName || 'vector_icon');
+  const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const intermediateBaseName = `${sanitizedBaseName}_${uniqueSuffix}`;
+  const svgPath = path.join(tempDir, `${intermediateBaseName}.svg`);
+  const pngPath = path.join(tempDir, `${intermediateBaseName}.png`);
+  let pngGenerated = false;
 
   try {
     console.log(`  🔄 Convirtiendo a SVG: ${path.basename(vectorXmlPath)} → ${path.basename(svgPath)}`);
-    await spawnAsync(vd2svgPath, [vectorXmlPath, svgPath], { cwd: tempDir });
-
-    if (!fileExistsSync(svgPath)) {
-      console.error(`❌ No se generó el SVG: ${svgPath}`);
+    const xmlContent = await fsp.readFile(vectorXmlPath, 'utf8');
+    const svgContent = vectorDrawableSvg.transform(xmlContent);
+    if (!svgContent || typeof svgContent !== 'string' || !svgContent.trim()) {
+      console.error(`❌ No se pudo generar contenido SVG válido desde ${vectorXmlPath}`);
       return null;
     }
+    await fsp.writeFile(svgPath, svgContent, 'utf8');
 
     console.log(`  🔄 Rasterizando SVG: ${path.basename(svgPath)} → ${path.basename(pngPath)}`);
     const sharp = await getSharpInstance();
@@ -1994,10 +2025,16 @@ async function processVectorDrawable(vectorXmlPath, iconBaseName, tempDir) {
 
     if (fileExistsSync(pngPath)) {
       console.log(`  ✅ Vector procesado exitosamente: ${pngPath}`);
+      pngGenerated = true;
       return pngPath;
     }
   } catch (error) {
     console.error('❌ Error procesando vector drawable:', error);
+  } finally {
+    await removePathIfExists(svgPath);
+    if (!pngGenerated) {
+      await removePathIfExists(pngPath);
+    }
   }
 
   return null;
@@ -2018,16 +2055,17 @@ async function searchForVectorForeground(decodedDirs, iconBaseName, tempDir) {
     `${iconBaseName}_vector.xml`,
   ];
 
-  const searchFolders = [
-    'drawable',
-    'drawable-v24',
-    'drawable-anydpi-v24',
-    'drawable-anydpi-v26',
-    'drawable-xxhdpi',
-    'drawable-xhdpi',
-    'drawable-hdpi',
-    'drawable-mdpi',
-  ];
+  const searchFolders = [];
+  const registerFolder = (folder) => {
+    if (!folder || typeof folder !== 'string') return;
+    const trimmed = folder.trim();
+    if (!trimmed) return;
+    if (!searchFolders.includes(trimmed)) {
+      searchFolders.push(trimmed);
+    }
+  };
+
+  [...buildResourceSearchFolders('drawable'), ...buildResourceSearchFolders('mipmap')].forEach(registerFolder);
 
   for (const dir of decodedDirs) {
     const resDir = path.join(dir, 'res');
