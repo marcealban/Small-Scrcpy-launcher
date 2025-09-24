@@ -28,8 +28,6 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 let appIconCache = null;
 let sharpInstance = null;
 let ensureSharpAvailabilityPromise = null;
-let cachedVd2svgModule = null;
-let ensureVd2svgPromise = null;
 const iconQueue = [];
 const queuedIconPackages = new Set();
 const failedIconPackages = new Set();
@@ -107,94 +105,33 @@ async function ensureAapt2Available() {
   }
 }
 
-function loadVectorDrawableSvgModule() {
-  const candidateBases = [];
-  if (typeof base === 'string' && base.trim()) {
-    candidateBases.push(base.trim());
-  }
-  candidateBases.push(__dirname);
-  try {
-    const cwd = process.cwd();
-    if (typeof cwd === 'string' && cwd.trim()) {
-      candidateBases.push(cwd.trim());
-    }
-  } catch {
-    // ignore inability to resolve cwd
-  }
-  const seen = new Set();
-  for (const candidate of candidateBases) {
-    if (!candidate || seen.has(candidate)) continue;
-    seen.add(candidate);
-    try {
-      const resolved = require.resolve('vector-drawable-svg', { paths: [candidate] });
-      // eslint-disable-next-line global-require, import/no-dynamic-require
-      return require(resolved);
-    } catch (error) {
-      if (error && error.code !== 'MODULE_NOT_FOUND') {
-        console.error(`No se pudo cargar vector-drawable-svg desde ${candidate}:`, error);
-      }
-    }
-  }
-  try {
-    // eslint-disable-next-line global-require
-    return require('vector-drawable-svg');
-  } catch (error) {
-    if (error && error.code !== 'MODULE_NOT_FOUND') {
-      console.error('Error cargando vector-drawable-svg:', error);
-    }
-  }
-  return null;
-}
+async function ensureVd2svgBinaryAvailable() {
+  const vd2svgPath = process.platform === 'win32'
+    ? path.join(base, 'node_modules', '.bin', 'vd2svg.cmd')
+    : path.join(base, 'node_modules', '.bin', 'vd2svg');
 
-async function ensureVd2svgAvailable() {
-  const resolveCached = () => {
-    const resolved = cachedVd2svgModule || loadVectorDrawableSvgModule();
-    if (resolved && typeof resolved.transform === 'function') {
-      cachedVd2svgModule = resolved;
-      return cachedVd2svgModule;
-    }
-    return null;
-  };
-
-  const existing = resolveCached();
-  if (existing) return existing;
-
-  if (ensureVd2svgPromise) {
-    try {
-      await ensureVd2svgPromise;
-    } catch {
-      // ignore, retry below
-    }
-    const retried = resolveCached();
-    if (retried) return retried;
+  if (fileExistsSync(vd2svgPath)) {
+    console.log('✅ vd2svg encontrado en:', vd2svgPath);
+    return vd2svgPath;
   }
 
   console.log('📦 Instalando herramienta vector-drawable-svg...');
   const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-  ensureVd2svgPromise = spawnAsync(npmCommand, ['install', 'vector-drawable-svg', '--no-audit', '--no-fund'], { cwd: base })
-    .catch((error) => {
-      console.error('❌ Error instalando vector-drawable-svg:', error);
-      throw error;
-    })
-    .finally(() => {
-      ensureVd2svgPromise = null;
-    });
-
   try {
-    await ensureVd2svgPromise;
-  } catch {
+    await spawnAsync(npmCommand, ['install', 'vector-drawable-svg', '--no-audit', '--no-fund'], { cwd: base });
+
+    if (fileExistsSync(vd2svgPath)) {
+      console.log('✅ vector-drawable-svg instalado correctamente');
+      return vd2svgPath;
+    }
+
+    console.error('❌ No se encontró el ejecutable tras la instalación');
+    return null;
+  } catch (error) {
+    console.error('❌ Error instalando vector-drawable-svg:', error);
     return null;
   }
-
-  const installedModule = resolveCached();
-  if (installedModule) {
-    console.log('✅ vector-drawable-svg instalado correctamente');
-    return installedModule;
-  }
-
-  console.error('❌ No se pudo cargar vector-drawable-svg tras la instalación.');
-  return null;
 }
 
 async function ensureIconCacheDir() {
@@ -1183,7 +1120,6 @@ function createShortcutsWindow() {
 app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   await ensureAapt2Available();
-  await ensureVd2svgAvailable();
   createWindow();
 });
 
@@ -1988,9 +1924,9 @@ function findRasterResource(decodedDirs, resource) {
 async function processVectorDrawable(vectorXmlPath, iconBaseName, tempDir) {
   console.log(`🔧 Procesando drawable vectorial: ${vectorXmlPath}`);
 
-  const vectorDrawableSvg = await ensureVd2svgAvailable();
-  if (!vectorDrawableSvg || typeof vectorDrawableSvg.transform !== 'function') {
-    console.error('❌ No se pudo cargar la librería vector-drawable-svg');
+  const vd2svgBinary = await ensureVd2svgBinaryAvailable();
+  if (!vd2svgBinary) {
+    console.error('❌ No se pudo cargar la herramienta vector-drawable-svg');
     return null;
   }
 
@@ -2003,13 +1939,12 @@ async function processVectorDrawable(vectorXmlPath, iconBaseName, tempDir) {
 
   try {
     console.log(`  🔄 Convirtiendo a SVG: ${path.basename(vectorXmlPath)} → ${path.basename(svgPath)}`);
-    const xmlContent = await fsp.readFile(vectorXmlPath, 'utf8');
-    const svgContent = vectorDrawableSvg.transform(xmlContent);
-    if (!svgContent || typeof svgContent !== 'string' || !svgContent.trim()) {
-      console.error(`❌ No se pudo generar contenido SVG válido desde ${vectorXmlPath}`);
+    await spawnAsync(vd2svgBinary, [vectorXmlPath, svgPath], { cwd: tempDir });
+
+    if (!fileExistsSync(svgPath)) {
+      console.error(`❌ No se generó el archivo SVG: ${svgPath}`);
       return null;
     }
-    await fsp.writeFile(svgPath, svgContent, 'utf8');
 
     console.log(`  🔄 Rasterizando SVG: ${path.basename(svgPath)} → ${path.basename(pngPath)}`);
     const sharp = await getSharpInstance();
