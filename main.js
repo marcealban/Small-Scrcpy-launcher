@@ -52,6 +52,7 @@ const ICON_TEMP_PREFIX = 'TEMP_ICON_';
 const XML_DRAWABLE_TEMP_PREFIX = 'TEMP_XML_DRAWABLE_';
 const ICON_DENSITY_ORDER = ['xxhdpi', 'xxxhdpi', 'xhdpi', 'hdpi', 'mdpi'];
 const ICON_LAYER_EXTENSIONS = ['.png', '.webp', '.jpg', '.jpeg'];
+const ICON_RASTERIZE_DENSITY = 'xxhdpi';
 
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
 const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
@@ -204,6 +205,17 @@ function parseColorValue(value) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
+  if (/^0x[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed.slice(2)}`;
+  }
+  if (/^0x[0-9a-fA-F]{8}$/.test(trimmed)) {
+    const hex = trimmed.slice(2);
+    const alpha = Number.parseInt(hex.slice(0, 2), 16) / 255;
+    const r = Number.parseInt(hex.slice(2, 4), 16);
+    const g = Number.parseInt(hex.slice(4, 6), 16);
+    const b = Number.parseInt(hex.slice(6, 8), 16);
+    return { r, g, b, alpha };
+  }
   if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
     const r = trimmed[1];
     const g = trimmed[2];
@@ -1469,6 +1481,151 @@ function parseAdaptiveIconXml(xmlContent) {
   };
 }
 
+function normalizeResourceId(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^0x[0-9a-fA-F]+$/.test(trimmed)) {
+    const hex = trimmed.slice(2).toLowerCase();
+    return `0x${hex.padStart(8, '0')}`;
+  }
+  if (/^\d+$/.test(trimmed)) {
+    const numeric = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(numeric) || numeric < 0) return null;
+    return `0x${numeric.toString(16).padStart(8, '0')}`;
+  }
+  return null;
+}
+
+function parseAapt2ResourceTable(output) {
+  const map = new Map();
+  if (typeof output !== 'string' || !output.trim()) return map;
+  const lines = output.split(/\r?\n/);
+  const patterns = [
+    /resource\s+0x([0-9a-fA-F]+)\s+([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/,
+    /0x([0-9a-fA-F]+)\s*->\s*([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/,
+  ];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    for (const pattern of patterns) {
+      const match = trimmed.match(pattern);
+      if (!match) continue;
+      const id = `0x${match[1].toLowerCase()}`;
+      const type = match[2];
+      const name = match[3];
+      if (type && name && !map.has(id)) {
+        map.set(id, { type, name });
+      }
+      break;
+    }
+  }
+  return map;
+}
+
+function mapXmlValueToReference(value, resourceMap) {
+  if (typeof value !== 'string') return null;
+  let trimmed = value.trim();
+  if (!trimmed) return null;
+  const rawIndex = trimmed.indexOf('(Raw:');
+  if (rawIndex !== -1) {
+    trimmed = trimmed.slice(0, rawIndex).trim();
+  }
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    trimmed = trimmed.slice(1, -1);
+  }
+  if (!trimmed) return null;
+  if (trimmed.startsWith('@')) {
+    const ref = trimmed.slice(1);
+    const normalizedId = normalizeResourceId(ref);
+    if (normalizedId && resourceMap instanceof Map) {
+      const mapped = resourceMap.get(normalizedId);
+      if (mapped && mapped.type && mapped.name) {
+        return `@${mapped.type}/${mapped.name}`;
+      }
+      return null;
+    }
+    if (normalizedId) {
+      return null;
+    }
+    return `@${ref}`;
+  }
+  if (/^0x[0-9a-fA-F]+$/.test(trimmed)) {
+    return `#${trimmed.slice(2)}`;
+  }
+  return trimmed;
+}
+
+function parseAdaptiveIconFromXmlTree(xmlContent, resourceMap) {
+  const result = { background: null, foreground: null, monochrome: null };
+  if (typeof xmlContent !== 'string' || !xmlContent.trim()) return result;
+  const lines = xmlContent.split(/\r?\n/);
+  const elementStack = [];
+  for (const line of lines) {
+    const elementMatch = line.match(/^(\s*)E:\s*([A-Za-z0-9_.:-]+)/);
+    if (elementMatch) {
+      const depth = Math.floor(elementMatch[1].length / 2);
+      elementStack[depth] = elementMatch[2];
+      elementStack.length = depth + 1;
+      continue;
+    }
+    const attrMatch = line.match(/^(\s*)A:\s*[^\s:]+:drawable(?:\([^)]+\))?\s*=\s*(.+)$/);
+    if (!attrMatch) continue;
+    const depth = Math.floor(attrMatch[1].length / 2);
+    let owner = null;
+    for (let i = depth - 1; i >= 0; i -= 1) {
+      if (elementStack[i]) {
+        owner = elementStack[i];
+        break;
+      }
+    }
+    if (!owner) {
+      owner = elementStack[elementStack.length - 1] || null;
+    }
+    if (!owner) continue;
+    const ownerName = owner.split(':').pop();
+    if (!ownerName) continue;
+    const key = ownerName.toLowerCase();
+    if (!['background', 'foreground', 'monochrome'].includes(key)) continue;
+    if (result[key]) continue;
+    const valueWithRaw = attrMatch[2] || '';
+    const rawMatch = valueWithRaw.match(/\(Raw:\s*"([^\"]+)"\s*\)/);
+    const primaryValue = valueWithRaw.replace(/\(Raw:.*$/, '').trim();
+    const mappedPrimary = mapXmlValueToReference(primaryValue, resourceMap);
+    if (mappedPrimary) {
+      result[key] = mappedPrimary;
+      continue;
+    }
+    if (rawMatch && rawMatch[1]) {
+      const mappedRaw = mapXmlValueToReference(rawMatch[1], resourceMap);
+      if (mappedRaw) {
+        result[key] = mappedRaw;
+      }
+    }
+  }
+  return result;
+}
+
+async function buildResourceNameMap(apks) {
+  const combined = new Map();
+  if (!Array.isArray(apks) || !apks.length) return combined;
+  for (const apk of apks) {
+    if (!apk || !apk.localPath) continue;
+    try {
+      const { stdout } = await spawnAsync(aapt2ExecutablePath, ['dump', 'resources', apk.localPath], { cwd: base });
+      const table = parseAapt2ResourceTable(stdout);
+      if (!(table instanceof Map)) continue;
+      for (const [id, entry] of table.entries()) {
+        if (!id || combined.has(id)) continue;
+        combined.set(id, entry);
+      }
+    } catch (error) {
+      console.error(`No se pudo analizar la tabla de recursos de ${apk.localName || apk.localPath}:`, error);
+    }
+  }
+  return combined;
+}
+
 function parseResourceReference(reference) {
   if (typeof reference !== 'string') return null;
   const trimmed = reference.trim();
@@ -1476,7 +1633,7 @@ function parseResourceReference(reference) {
   if (trimmed.startsWith('res/')) {
     return { type: 'path', path: trimmed };
   }
-  const match = trimmed.match(/^@(?:(\w+):)?([\w-]+)\/([\w\-.]+)$/);
+  const match = trimmed.match(/^@(?:([-\w.]+):)?([\w-]+)\/([\w\-.]+)$/);
   if (!match) return null;
   return {
     namespace: match[1] || '',
@@ -1661,32 +1818,51 @@ async function rasterizeXmlDrawable(xmlPath) {
   if (!rootTag) return null;
   const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   const outputDir = path.dirname(xmlPath);
+  const tempOutputDir = path.join(outputDir, `${XML_DRAWABLE_TEMP_PREFIX}${uniqueSuffix}_dir`);
   const outputPath = path.join(outputDir, `${XML_DRAWABLE_TEMP_PREFIX}${uniqueSuffix}.png`);
   const resolvedXmlPath = path.resolve(xmlPath);
+  let generatedPath = null;
   try {
+    await fsp.mkdir(tempOutputDir, { recursive: true });
     await spawnAsync(aapt2ExecutablePath, [
       'convert',
       '--output-format',
       'png',
-      '--output',
-      outputPath,
+      '--preferred-density',
+      ICON_RASTERIZE_DENSITY,
+      '-o',
+      tempOutputDir,
       resolvedXmlPath,
     ], { cwd: base });
+    const baseName = path.basename(xmlPath, path.extname(xmlPath));
+    const candidatePath = path.join(tempOutputDir, `${baseName}.png`);
+    if (fileExistsSync(candidatePath)) {
+      await fsp.copyFile(candidatePath, outputPath);
+      generatedPath = outputPath;
+    }
   } catch (error) {
     console.error(`No se pudo rasterizar el drawable XML ${xmlPath}:`, error);
-    await removePathIfExists(outputPath);
-    return null;
+  } finally {
+    try {
+      await removePathIfExists(tempOutputDir);
+    } catch {
+      // ignore
+    }
   }
-  if (!fileExistsSync(outputPath)) {
+  if (!generatedPath || !fileExistsSync(generatedPath)) {
     console.error(`No se pudo rasterizar el drawable XML ${xmlPath}.`);
     await removePathIfExists(outputPath);
     return null;
   }
-  return outputPath;
+  return generatedPath;
 }
 
 async function resolveLayerReference(reference, decodedDirs) {
   if (!reference) return null;
+  const literalColor = parseColorValue(reference);
+  if (literalColor) {
+    return { color: literalColor };
+  }
   const parsed = parseResourceReference(reference);
   if (!parsed) return null;
   const tempFiles = [];
@@ -1831,7 +2007,14 @@ async function composeAdaptiveIcon(layers, outputPath) {
   } else {
     throw new Error('No se encontró la capa frontal del icono.');
   }
-  await baseImage.composite(composites).png().toFile(outputPath);
+  const composedBuffer = await baseImage.composite(composites).png().toBuffer();
+  let finalBuffer = composedBuffer;
+  try {
+    finalBuffer = await sharp(composedBuffer).trim().png().toBuffer();
+  } catch (error) {
+    console.warn('No se pudo recortar el icono compuesto:', error);
+  }
+  await sharp(finalBuffer).png().toFile(outputPath);
   return outputPath;
 }
 
@@ -1842,16 +2025,46 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
   const decodedBase = await decodeApkFile(baseApk.localPath, baseOutput);
   if (!decodedBase) return null;
   decodedDirs.push(decodedBase);
-  const xmlRelative = iconInfo.path.split('/').join(path.sep);
-  const xmlFullPath = path.join(decodedBase, xmlRelative);
-  let xmlContent = '';
-  try {
-    xmlContent = await fsp.readFile(xmlFullPath, 'utf8');
-  } catch (error) {
-    console.error(`No se pudo leer el XML del icono ${xmlRelative}:`, error);
-    return null;
+  const apkIconPath = typeof iconInfo.path === 'string' ? iconInfo.path.trim() : '';
+  if (!apkIconPath) return null;
+  const refs = { background: null, foreground: null, monochrome: null };
+  const resourceMap = await buildResourceNameMap(localApks);
+
+  if (apkIconPath) {
+    try {
+      const { stdout } = await spawnAsync(aapt2ExecutablePath, ['dump', 'xmltree', '--file', apkIconPath, baseApk.localPath], { cwd: base });
+      const parsed = parseAdaptiveIconFromXmlTree(stdout, resourceMap);
+      ['background', 'foreground', 'monochrome'].forEach((key) => {
+        if (parsed[key]) refs[key] = parsed[key];
+      });
+    } catch (error) {
+      console.error(`No se pudo analizar el XML del icono ${apkIconPath}:`, error);
+    }
   }
-  const refs = parseAdaptiveIconXml(xmlContent);
+
+  const xmlRelative = apkIconPath.split('/').join(path.sep);
+  const xmlFullPath = path.join(decodedBase, xmlRelative);
+  if (!refs.background || !refs.foreground || !refs.monochrome) {
+    let xmlContent = '';
+    try {
+      if (fileExistsSync(xmlFullPath)) {
+        xmlContent = await fsp.readFile(xmlFullPath, 'utf8');
+      }
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') {
+        console.error(`No se pudo leer el XML del icono ${xmlRelative}:`, error);
+      }
+    }
+    if (xmlContent) {
+      const parsedFromFile = parseAdaptiveIconXml(xmlContent);
+      ['background', 'foreground', 'monochrome'].forEach((key) => {
+        if (!refs[key] && parsedFromFile[key]) {
+          refs[key] = parsedFromFile[key];
+        }
+      });
+    }
+  }
+
   let background = await resolveLayerReference(refs.background, decodedDirs);
   let foreground = await resolveLayerReference(refs.foreground, decodedDirs);
   let monochrome = await resolveLayerReference(refs.monochrome, decodedDirs);
