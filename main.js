@@ -169,6 +169,7 @@ async function getSharpInstance() {
   if (sharpInstance) return sharpInstance;
   try {
     await ensureSharpAvailable();
+    if (sharpInstance) return sharpInstance;
     let resolvedSharp;
     try {
       resolvedSharp = require.resolve('sharp', { paths: [base, __dirname] });
@@ -319,23 +320,20 @@ async function ensureSharpAvailable() {
       try {
         require.resolve('sharp', { paths: [base, __dirname] });
         hasSharp = true;
-      } catch {
+      } catch (resolveError) {
         try {
           require.resolve('sharp');
           hasSharp = true;
         } catch {
-          /* ignore */
+          if (resolveError && resolveError.code !== 'MODULE_NOT_FOUND') {
+            throw resolveError;
+          }
         }
       }
     }
 
     if (!hasSharp) {
-      try {
-        await spawnAsync(npmCommand, ['install', 'sharp'], { cwd: base });
-      } catch (error) {
-        console.error('No se pudo instalar sharp automáticamente:', error);
-        throw error;
-      }
+      await spawnAsync(npmCommand, ['install', 'sharp', '--no-audit', '--no-fund'], { cwd: base });
     }
   })()
     .catch((error) => {
