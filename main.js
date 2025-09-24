@@ -1171,6 +1171,18 @@ async function saveIconToCache(pkg, sourcePath, cleanupPaths = []) {
   } else if (typeof cleanupPaths === 'string' && cleanupPaths.trim()) {
     cleanupTargets.add(cleanupPaths);
   }
+  if (typeof sourcePath === 'string' && sourcePath.trim()) {
+    const dirname = path.dirname(sourcePath);
+    const basename = path.basename(sourcePath);
+    const lowerExtension = path.extname(basename).toLowerCase();
+    if (
+      dirname === base
+      && lowerExtension === '.png'
+      && basename.startsWith(VECTOR_TEMP_PREFIX)
+    ) {
+      cleanupTargets.add(sourcePath);
+    }
+  }
   let destination = null;
   try {
     const cacheDir = await ensureIconCacheDir();
@@ -1570,26 +1582,27 @@ function findRasterResource(decodedDirs, resource) {
   return null;
 }
 
-function findVectorResource(decodedDirs, resource) {
-  if (!resource) return null;
+function collectEquivalentXmlDrawables(decodedDirs, resource) {
+  if (!resource) return [];
   const { type, name } = resource;
+  if (!name) return [];
   const folders = buildResourceSearchFolders(type);
+  const xmlFilename = `${name}.xml`;
+  const candidates = [];
+  const seen = new Set();
+  const registerCandidate = (candidatePath) => {
+    if (!candidatePath) return;
+    if (!fileExistsSync(candidatePath)) return;
+    const resolved = path.resolve(candidatePath);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    candidates.push(candidatePath);
+  };
   for (const dir of decodedDirs) {
     const resDir = path.join(dir, 'res');
     if (!fileExistsSync(resDir)) continue;
-    const visited = new Set();
-    const tryFolder = (folderName) => {
-      if (!folderName || visited.has(folderName)) return null;
-      visited.add(folderName);
-      const folderPath = path.join(resDir, folderName);
-      const candidate = path.join(folderPath, `${name}.xml`);
-      return fileExistsSync(candidate) ? candidate : null;
-    };
     for (const folder of folders) {
-      const candidate = tryFolder(folder);
-      if (candidate) {
-        return candidate;
-      }
+      registerCandidate(path.join(resDir, folder, xmlFilename));
     }
     let entries = [];
     try {
@@ -1601,54 +1614,10 @@ function findVectorResource(decodedDirs, resource) {
       if (!entry.isDirectory()) continue;
       const lower = entry.name.toLowerCase();
       if (!lower.startsWith('mipmap') && !lower.startsWith('drawable')) continue;
-      const candidate = tryFolder(entry.name);
-      if (candidate) {
-        return candidate;
-      }
+      registerCandidate(path.join(resDir, entry.name, xmlFilename));
     }
   }
-  return null;
-}
-
-function findXmlDrawableResource(decodedDirs, resource) {
-  if (!resource) return null;
-  const { type, name } = resource;
-  const targetPrefixes = new Set();
-  if (typeof type === 'string' && type.toLowerCase() === 'drawable') {
-    targetPrefixes.add('drawable');
-  }
-  if (typeof type === 'string' && type.toLowerCase() === 'mipmap') {
-    targetPrefixes.add('mipmap');
-  }
-  targetPrefixes.add('drawable');
-  targetPrefixes.add('mipmap');
-  const filename = `${name}.xml`;
-  for (const dir of decodedDirs) {
-    const resDir = path.join(dir, 'res');
-    if (!fileExistsSync(resDir)) continue;
-    let entries = [];
-    try {
-      entries = fs.readdirSync(resDir, { withFileTypes: true });
-    } catch {
-      entries = [];
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const lower = entry.name.toLowerCase();
-      let matchesPrefix = false;
-      targetPrefixes.forEach((prefix) => {
-        if (!matchesPrefix && lower.startsWith(prefix)) {
-          matchesPrefix = true;
-        }
-      });
-      if (!matchesPrefix) continue;
-      const candidate = path.join(resDir, entry.name, filename);
-      if (fileExistsSync(candidate)) {
-        return candidate;
-      }
-    }
-  }
-  return null;
+  return candidates;
 }
 
 function extractXmlRootTag(xmlContent) {
@@ -1744,43 +1713,7 @@ async function resolveLayerReference(reference, decodedDirs) {
   if (rasterPath) {
     return { file: rasterPath };
   }
-  const xmlCandidates = [];
-  const seenCandidates = new Set();
-  const registerCandidate = (candidate) => {
-    if (!candidate) return;
-    const resolved = path.resolve(candidate);
-    if (seenCandidates.has(resolved)) return;
-    seenCandidates.add(resolved);
-    xmlCandidates.push(candidate);
-  };
-  registerCandidate(findVectorResource(decodedDirs, { type: parsed.type, name: parsed.name }));
-  registerCandidate(findXmlDrawableResource(decodedDirs, { type: parsed.type, name: parsed.name }));
-  for (const dir of decodedDirs) {
-    const resDir = path.join(dir, 'res');
-    if (!fileExistsSync(resDir)) continue;
-    const searchFolders = buildResourceSearchFolders(parsed.type);
-    for (const folder of searchFolders) {
-      const candidate = path.join(resDir, folder, `${parsed.name}.xml`);
-      if (fileExistsSync(candidate)) {
-        registerCandidate(candidate);
-      }
-    }
-    let entries = [];
-    try {
-      entries = fs.readdirSync(resDir, { withFileTypes: true });
-    } catch {
-      entries = [];
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const lower = entry.name.toLowerCase();
-      if (!lower.startsWith('mipmap') && !lower.startsWith('drawable')) continue;
-      const candidate = path.join(resDir, entry.name, `${parsed.name}.xml`);
-      if (fileExistsSync(candidate)) {
-        registerCandidate(candidate);
-      }
-    }
-  }
+  const xmlCandidates = collectEquivalentXmlDrawables(decodedDirs, { type: parsed.type, name: parsed.name });
   for (const xmlDrawablePath of xmlCandidates) {
     const rasterizedPath = await rasterizeXmlDrawable(xmlDrawablePath);
     if (rasterizedPath) {
