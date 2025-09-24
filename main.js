@@ -361,7 +361,10 @@ async function ensureJavaAvailable() {
     /* ignore */
   }
 
-  return 'java';
+  const message = 'No se encontró una instalación válida de Java. Instala o copia "jre_portable" junto al ejecutable.';
+  const error = new Error(message);
+  error.code = 'JAVA_NOT_FOUND';
+  throw error;
 }
 
 async function ensureSharpAvailable() {
@@ -1705,7 +1708,16 @@ async function extractZipEntry(zipPath, entryName, destinationDir) {
 
 async function decodeApkFile(apkPath, outputDir) {
   if (!apkPath || !outputDir) return null;
-  const javaPath = await ensureJavaAvailable();
+  let javaPath;
+  try {
+    javaPath = await ensureJavaAvailable();
+  } catch (error) {
+    const message = (error && error.message)
+      ? error.message
+      : 'Instala o copia "jre_portable" junto al ejecutable para poder extraer iconos.';
+    console.error(`❌ ${message}`);
+    throw error instanceof Error ? error : new Error(message);
+  }
   const apktoolJar = await ensureApktoolAvailable();
   if (!apktoolJar) return null;
   try {
