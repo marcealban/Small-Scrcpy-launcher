@@ -1531,12 +1531,18 @@ async function searchForAlternativePngIcons(apkPath, xmlIconPath, tempDir) {
     `adaptiveproduct_${iconBaseName}_foreground.png`,
   ];
 
+  let foundAnyBackground = false;
+  let foundAdaptivePair = false;
+
   for (const folder of densityFolders) {
     let backgroundPath = null;
     for (const pattern of backgroundPatterns) {
       const resourcePath = `res/${folder}/${pattern}`;
       backgroundPath = await tryExtractResource(resourcePath);
-      if (backgroundPath) break;
+      if (backgroundPath) {
+        foundAnyBackground = true;
+        break;
+      }
     }
 
     let foregroundPath = null;
@@ -1552,6 +1558,7 @@ async function searchForAlternativePngIcons(apkPath, xmlIconPath, tempDir) {
       const sanitizedFolder = folder.replace(/[^a-zA-Z0-9._-]/g, '_');
       const composedPath = path.join(tempDir, `${sanitizedBase}_${sanitizedFolder}_composed.png`);
       try {
+        foundAdaptivePair = true;
         await composeAdaptiveIcon({
           background: { file: backgroundPath },
           foreground: { file: foregroundPath },
@@ -1562,6 +1569,16 @@ async function searchForAlternativePngIcons(apkPath, xmlIconPath, tempDir) {
         console.error(`  ❌ Error al componer icono adaptativo (${folder}):`, error);
       }
     }
+  }
+
+  if (!foundAnyBackground) {
+    console.log('  ⚠️ No se encontró capa de fondo en PNGs alternativos.');
+    return null;
+  }
+
+  if (!foundAdaptivePair) {
+    console.log('  ⚠️ No se localizaron ambas capas adaptativas simultáneamente.');
+    return null;
   }
 
   const pngPatterns = [
