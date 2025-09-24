@@ -170,25 +170,20 @@ async function getSharpInstance() {
   try {
     await ensureSharpAvailable();
     if (sharpInstance) return sharpInstance;
-    try {
-      // eslint-disable-next-line global-require
-      sharpInstance = require('sharp');
-    } catch (requireError) {
-      if (!requireError || requireError.code !== 'MODULE_NOT_FOUND') {
-        throw requireError;
-      }
-      let resolvedSharp;
+    const loadSharp = () => {
       try {
-        resolvedSharp = require.resolve('sharp', { paths: [base, __dirname] });
-      } catch (resolveError) {
-        if (!resolveError || resolveError.code === 'MODULE_NOT_FOUND') {
+        // eslint-disable-next-line global-require
+        return require('sharp');
+      } catch (requireError) {
+        if (!requireError || requireError.code !== 'MODULE_NOT_FOUND') {
           throw requireError;
         }
-        throw resolveError;
+        const resolved = require.resolve('sharp', { paths: [base, __dirname] });
+        // eslint-disable-next-line global-require
+        return require(resolved);
       }
-      // eslint-disable-next-line global-require
-      sharpInstance = require(resolvedSharp);
-    }
+    };
+    sharpInstance = loadSharp();
     return sharpInstance;
   } catch (error) {
     console.error('No se pudo cargar sharp:', error);
@@ -316,13 +311,13 @@ async function ensureJavaAvailable() {
 }
 
 async function ensureSharpAvailable() {
-  if (sharpInstance) return sharpInstance;
+  if (sharpInstance) return;
   if (ensureSharpAvailabilityPromise) return ensureSharpAvailabilityPromise;
 
   const modulePath = path.join(base, 'node_modules', 'sharp');
   const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-  const checkSharpInstalled = async () => {
+  const isSharpInstalled = async () => {
     try {
       await fsp.access(modulePath, fs.constants.F_OK);
       return true;
@@ -335,25 +330,16 @@ async function ensureSharpAvailable() {
           throw resolveError;
         }
       }
-      try {
-        require.resolve('sharp');
-        return true;
-      } catch (resolveError) {
-        if (resolveError && resolveError.code !== 'MODULE_NOT_FOUND') {
-          throw resolveError;
-        }
-      }
     }
     return false;
   };
 
-  const ensurePromise = (async () => {
-    if (await checkSharpInstalled()) {
+  ensureSharpAvailabilityPromise = (async () => {
+    if (await isSharpInstalled()) {
       return;
     }
     await spawnAsync(npmCommand, ['install', 'sharp', '--no-audit', '--no-fund'], { cwd: base });
-    const installed = await checkSharpInstalled();
-    if (!installed) {
+    if (!(await isSharpInstalled())) {
       throw new Error('Sharp no se instaló correctamente.');
     }
   })()
@@ -365,8 +351,7 @@ async function ensureSharpAvailable() {
       ensureSharpAvailabilityPromise = null;
     });
 
-  ensureSharpAvailabilityPromise = ensurePromise;
-  return ensurePromise;
+  return ensureSharpAvailabilityPromise;
 }
 
 async function ensureApktoolAvailable() {
