@@ -28,6 +28,8 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 let appIconCache = null;
 let sharpInstance = null;
 let ensureSharpAvailabilityPromise = null;
+let cachedVd2svgPath = null;
+let ensureVd2svgPromise = null;
 const iconQueue = [];
 const queuedIconPackages = new Set();
 const failedIconPackages = new Set();
@@ -103,6 +105,72 @@ async function ensureAapt2Available() {
   } catch (error) {
     console.error('No se pudo asegurar la presencia de aapt2.exe:', error);
   }
+}
+
+function resolveVd2svgBinaryPath() {
+  const candidates = [];
+  if (process.platform === 'win32') {
+    candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg.cmd'));
+    candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg.ps1'));
+  }
+  candidates.push(path.join(base, 'node_modules', '.bin', process.platform === 'win32' ? 'vd2svg.cmd' : 'vd2svg'));
+  candidates.push(path.join(base, 'node_modules', '.bin', 'vd2svg'));
+  for (const candidate of candidates) {
+    if (fileExistsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function ensureVd2svgAvailable() {
+  const resolveCached = () => {
+    const resolved = cachedVd2svgPath || resolveVd2svgBinaryPath();
+    if (resolved && fileExistsSync(resolved)) {
+      cachedVd2svgPath = resolved;
+      return resolved;
+    }
+    return null;
+  };
+
+  const existing = resolveCached();
+  if (existing) return existing;
+
+  if (ensureVd2svgPromise) {
+    try {
+      await ensureVd2svgPromise;
+    } catch {
+      // ignore, retry below
+    }
+    const retried = resolveCached();
+    if (retried) return retried;
+  }
+
+  console.log('📦 Instalando herramienta vector-drawable-svg...');
+  const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+  ensureVd2svgPromise = spawnAsync(npmCommand, ['install', 'vector-drawable-svg', '--no-audit', '--no-fund'], { cwd: base })
+    .catch((error) => {
+      console.error('❌ Error instalando vector-drawable-svg:', error);
+      throw error;
+    })
+    .finally(() => {
+      ensureVd2svgPromise = null;
+    });
+
+  try {
+    await ensureVd2svgPromise;
+  } catch {
+    return null;
+  }
+
+  const installedPath = resolveCached();
+  if (installedPath) {
+    console.log('✅ vector-drawable-svg instalado correctamente');
+    return installedPath;
+  }
+
+  return null;
 }
 
 async function ensureIconCacheDir() {
@@ -1091,6 +1159,7 @@ function createShortcutsWindow() {
 app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   await ensureAapt2Available();
+  await ensureVd2svgAvailable();
   createWindow();
 });
 
@@ -1890,6 +1959,105 @@ function findRasterResource(decodedDirs, resource) {
   return null;
 }
 
+async function processVectorDrawable(vectorXmlPath, iconBaseName, tempDir) {
+  console.log(`🔧 Procesando drawable vectorial: ${vectorXmlPath}`);
+
+  const vd2svgPath = await ensureVd2svgAvailable();
+  if (!vd2svgPath) {
+    console.error('❌ No se pudo obtener la herramienta vd2svg');
+    return null;
+  }
+
+  const svgPath = path.join(tempDir, `${iconBaseName}_vector.svg`);
+  const pngPath = path.join(tempDir, `${iconBaseName}_vector.png`);
+
+  try {
+    console.log(`  🔄 Convirtiendo a SVG: ${path.basename(vectorXmlPath)} → ${path.basename(svgPath)}`);
+    await spawnAsync(vd2svgPath, [vectorXmlPath, svgPath], { cwd: tempDir });
+
+    if (!fileExistsSync(svgPath)) {
+      console.error(`❌ No se generó el SVG: ${svgPath}`);
+      return null;
+    }
+
+    console.log(`  🔄 Rasterizando SVG: ${path.basename(svgPath)} → ${path.basename(pngPath)}`);
+    const sharp = await getSharpInstance();
+    if (!sharp) {
+      console.error('❌ Sharp no disponible');
+      return null;
+    }
+
+    await sharp(svgPath)
+      .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toFile(pngPath);
+
+    if (fileExistsSync(pngPath)) {
+      console.log(`  ✅ Vector procesado exitosamente: ${pngPath}`);
+      return pngPath;
+    }
+  } catch (error) {
+    console.error('❌ Error procesando vector drawable:', error);
+  }
+
+  return null;
+}
+
+function isVectorDrawable(xmlContent) {
+  if (typeof xmlContent !== 'string') return false;
+  const trimmed = xmlContent.trim();
+  return trimmed.includes('<vector ') || trimmed.startsWith('<vector');
+}
+
+async function searchForVectorForeground(decodedDirs, iconBaseName, tempDir) {
+  console.log(`🔍 Buscando drawable vectorial para: ${iconBaseName}`);
+
+  const vectorPatterns = [
+    `${iconBaseName}_foreground.xml`,
+    `${iconBaseName}.xml`,
+    `${iconBaseName}_vector.xml`,
+  ];
+
+  const searchFolders = [
+    'drawable',
+    'drawable-v24',
+    'drawable-anydpi-v24',
+    'drawable-anydpi-v26',
+    'drawable-xxhdpi',
+    'drawable-xhdpi',
+    'drawable-hdpi',
+    'drawable-mdpi',
+  ];
+
+  for (const dir of decodedDirs) {
+    const resDir = path.join(dir, 'res');
+    if (!fileExistsSync(resDir)) continue;
+
+    for (const folder of searchFolders) {
+      for (const pattern of vectorPatterns) {
+        const vectorPath = path.join(resDir, folder, pattern);
+
+        if (!fileExistsSync(vectorPath)) continue;
+
+        console.log(`  📋 Verificando: res/${folder}/${pattern}`);
+
+        try {
+          const xmlContent = await fsp.readFile(vectorPath, 'utf8');
+          if (isVectorDrawable(xmlContent)) {
+            console.log(`  ✅ Vector drawable encontrado: ${vectorPath}`);
+            return await processVectorDrawable(vectorPath, iconBaseName, tempDir);
+          }
+        } catch (error) {
+          console.error(`  ❌ Error leyendo ${vectorPath}:`, error);
+        }
+      }
+    }
+  }
+
+  console.log(`  ❌ No se encontró vector drawable para ${iconBaseName}`);
+  return null;
+}
+
 function collectEquivalentXmlDrawables(decodedDirs, resource) {
   if (!resource) return [];
   const { type, name } = resource;
@@ -2090,6 +2258,14 @@ async function resolveLayerReference(reference, decodedDirs) {
   if (rasterPath) {
     return withTempFiles({ file: rasterPath });
   }
+  if ((parsed.type === 'drawable' || parsed.type === 'mipmap') && decodedDirs.length) {
+    const tempDir = path.dirname(decodedDirs[0]);
+    const vectorResult = await searchForVectorForeground(decodedDirs, parsed.name, tempDir);
+    if (vectorResult) {
+      registerTempFile(vectorResult);
+      return withTempFiles({ file: vectorResult });
+    }
+  }
   const xmlCandidates = [];
   const seenXml = new Set();
   const registerXmlCandidates = (type) => {
@@ -2219,18 +2395,6 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
     }
   }
 
-  if (!foreground && monochrome) {
-    foreground = monochrome;
-  }
-
-  if (!foreground) {
-    throw new Error('No se pudo determinar la capa frontal del icono.');
-  }
-
-  if (!background) {
-    background = { color: { r: 0, g: 0, b: 0, alpha: 0 } };
-  }
-
   const cleanupTargets = new Set();
   const registerLayerTempFiles = (layer) => {
     if (!layer || typeof layer !== 'object') return;
@@ -2242,6 +2406,29 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
       }
     });
   };
+
+  if (!foreground) {
+    console.log(`⚠️ Foreground no encontrado, buscando vectorial para ${pkg}...`);
+    const iconBaseName = iconInfo.path.split('/').pop()?.replace('.xml', '') || 'ic_launcher';
+    const vectorResult = await searchForVectorForeground(decodedDirs, iconBaseName, tempDir);
+
+    if (vectorResult) {
+      foreground = { file: vectorResult };
+      registerLayerTempFiles({ tempFiles: [vectorResult] });
+    }
+  }
+
+  if (!foreground && monochrome) {
+    foreground = monochrome;
+  }
+
+  if (!foreground) {
+    throw new Error('No se pudo determinar la capa frontal del icono.');
+  }
+
+  if (!background) {
+    background = { color: { r: 0, g: 0, b: 0, alpha: 0 } };
+  }
   registerLayerTempFiles(background);
   registerLayerTempFiles(foreground);
   registerLayerTempFiles(monochrome);
