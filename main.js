@@ -1436,23 +1436,16 @@ function parseIconInfoFromBadging(output) {
 
 async function searchForAlternativePngIcons(apkPath, xmlIconPath, tempDir) {
   if (!apkPath || !xmlIconPath || !tempDir) return null;
+
   const normalizedXmlPath = xmlIconPath.replace(/^\.\/?/, '').replace(/\\/g, '/');
   const segments = normalizedXmlPath.split('/');
   const xmlFileName = segments.pop();
   if (!xmlFileName) return null;
+
   const iconBaseName = xmlFileName.replace(/\.xml$/i, '');
   if (!iconBaseName) return null;
 
-  console.log(`Buscando alternativas PNG para ${iconBaseName} en ${path.basename(apkPath)}...`);
-
-  const pngPatterns = [
-    `${iconBaseName}.png`,
-    `${iconBaseName}_foreground_color_108.png`,
-    `${iconBaseName}_foreground.png`,
-    `${iconBaseName}_color.png`,
-    `adaptiveproduct_${iconBaseName}_foreground_color_108.png`,
-    `adaptive_${iconBaseName}_foreground.png`,
-  ];
+  console.log(`🔍 Buscando PNGs alternativos para: ${iconBaseName}`);
 
   const densityFolders = [
     'mipmap-xxxhdpi',
@@ -1468,44 +1461,129 @@ async function searchForAlternativePngIcons(apkPath, xmlIconPath, tempDir) {
     'drawable-mdpi',
     'drawable-anydpi-v26',
     'drawable-nodpi',
+    'mipmap',
+    'drawable',
   ];
 
-  const attemptedResources = new Set();
-  for (const pattern of pngPatterns) {
-    if (!pattern) continue;
-    for (const folder of densityFolders) {
+  const attemptedResources = new Map();
+  const tryExtractResource = async (resourcePath) => {
+    const normalizedResource = resourcePath.replace(/^\.\/?/, '').replace(/\\/g, '/');
+    if (attemptedResources.has(normalizedResource)) {
+      return attemptedResources.get(normalizedResource);
+    }
+    console.log(`  🔍 Probando: ${normalizedResource}`);
+    const extracted = await extractFileFromApk(apkPath, normalizedResource, tempDir);
+    if (extracted && fileExistsSync(extracted)) {
+      console.log(`  ✅ ENCONTRADO: ${normalizedResource}`);
+      attemptedResources.set(normalizedResource, extracted);
+      return extracted;
+    }
+    console.log(`  ❌ No encontrado: ${normalizedResource}`);
+    attemptedResources.set(normalizedResource, null);
+    return null;
+  };
+
+  const backgroundPatterns = [
+    `${iconBaseName}_background.png`,
+    `${iconBaseName}_bg.png`,
+    `${iconBaseName}_background_color_108.png`,
+    `adaptive_${iconBaseName}_background.png`,
+    `adaptiveproduct_${iconBaseName}_background.png`,
+  ];
+
+  const foregroundPatterns = [
+    `${iconBaseName}_foreground.png`,
+    `${iconBaseName}_foreground_color_108.png`,
+    `${iconBaseName}_fg.png`,
+    `${iconBaseName}.png`,
+    `${iconBaseName}_color.png`,
+    `adaptive_${iconBaseName}_foreground.png`,
+    `adaptive_${iconBaseName}_foreground_color_108.png`,
+    `adaptiveproduct_${iconBaseName}_foreground.png`,
+  ];
+
+  for (const folder of densityFolders) {
+    let backgroundPath = null;
+    for (const pattern of backgroundPatterns) {
       const resourcePath = `res/${folder}/${pattern}`;
-      if (attemptedResources.has(resourcePath)) continue;
-      attemptedResources.add(resourcePath);
-      console.log(`  Probando extracción de ${resourcePath}`);
-      const extracted = await extractFileFromApk(apkPath, resourcePath, tempDir);
-      if (extracted && fileExistsSync(extracted)) {
-        console.log(`  Icono encontrado: ${resourcePath}`);
-        return extracted;
+      backgroundPath = await tryExtractResource(resourcePath);
+      if (backgroundPath) break;
+    }
+
+    let foregroundPath = null;
+    for (const pattern of foregroundPatterns) {
+      const resourcePath = `res/${folder}/${pattern}`;
+      foregroundPath = await tryExtractResource(resourcePath);
+      if (foregroundPath) break;
+    }
+
+    if (backgroundPath && foregroundPath) {
+      console.log(`  🎯 Capas adaptativas encontradas en ${folder}. Componiendo icono...`);
+      const sanitizedBase = iconBaseName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'icon';
+      const sanitizedFolder = folder.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const composedPath = path.join(tempDir, `${sanitizedBase}_${sanitizedFolder}_composed.png`);
+      try {
+        await composeAdaptiveIcon({
+          background: { file: backgroundPath },
+          foreground: { file: foregroundPath },
+        }, composedPath);
+        console.log(`  ✅ Icono compuesto en: ${composedPath}`);
+        return composedPath;
+      } catch (error) {
+        console.error(`  ❌ Error al componer icono adaptativo (${folder}):`, error);
       }
     }
   }
 
-  console.log(`  No se encontraron PNG alternativos para ${iconBaseName}`);
+  const pngPatterns = [
+    `${iconBaseName}.png`,
+    `${iconBaseName}_foreground_color_108.png`,
+    `${iconBaseName}_foreground.png`,
+    `${iconBaseName}_color.png`,
+    `adaptiveproduct_${iconBaseName}_foreground_color_108.png`,
+    `adaptive_${iconBaseName}_foreground.png`,
+  ];
+
+  for (const pattern of pngPatterns) {
+    if (!pattern) continue;
+    for (const folder of densityFolders) {
+      const resourcePath = `res/${folder}/${pattern}`;
+      const extracted = await tryExtractResource(resourcePath);
+      if (extracted) {
+        return extracted;
+      }
+    }
+    const rootResource = `res/${pattern}`;
+    const extractedFromRoot = await tryExtractResource(rootResource);
+    if (extractedFromRoot) {
+      return extractedFromRoot;
+    }
+  }
+
+  console.log(`  ❌ No se encontraron PNGs alternativos para ${iconBaseName}`);
   return null;
 }
 
 async function extractFileFromApk(apkPath, resourcePath, destinationDir) {
   if (!apkPath || !resourcePath || !destinationDir) return null;
   const normalizedResource = resourcePath.replace(/^\.\/?/, '').replace(/\\/g, '/');
-  console.log(`Extrayendo recurso ${normalizedResource} de ${path.basename(apkPath)}`);
+
+  console.log(`📦 Extrayendo: ${normalizedResource} de ${path.basename(apkPath)}`);
+
   try {
     await spawnAsync('tar', ['-xf', apkPath, normalizedResource], { cwd: destinationDir });
   } catch (error) {
-    console.log(`No se pudo extraer ${resourcePath}: ${error.message}`);
+    console.log(`❌ No se pudo extraer ${resourcePath}: ${error.message}`);
     return null;
   }
+
   const extractedPath = path.join(destinationDir, normalizedResource.split('/').join(path.sep));
   if (fileExistsSync(extractedPath)) {
-    console.log(`Recurso extraído en ${extractedPath}`);
+    console.log(`✅ Extraído exitosamente: ${extractedPath}`);
     return extractedPath;
   }
-  console.log(`Archivo no encontrado tras la extracción: ${extractedPath}`);
+
+  console.log(`❌ Archivo no encontrado después de extracción: ${extractedPath}`);
   return null;
 }
 
@@ -2203,10 +2281,10 @@ async function extractIconForPackage(pkg) {
     if (iconInfo.type === 'xml') {
       const pngIcon = await searchForAlternativePngIcons(baseApk.localPath, iconInfo.path, tempDir);
       if (pngIcon) {
-        console.log(`Icono alternativo encontrado para ${pkg}: ${pngIcon}`);
+        console.log(`✅ Encontrado PNG alternativo para ${pkg}: ${pngIcon}`);
         return saveIconToCache(pkg, pngIcon);
       }
-      console.log(`No se encontraron iconos rasterizados alternativos para ${pkg}. Procesando XML...`);
+      console.log(`⚠️ No se encontraron PNGs para ${pkg}, procesando XML...`);
       return extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir);
     }
     return null;
