@@ -120,6 +120,15 @@ function sanitizePackageForTemp(pkg) {
   return pkg.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
+function isWithinIconTempDir(filePath) {
+  if (typeof filePath !== 'string') return false;
+  const trimmed = filePath.trim();
+  if (!trimmed) return false;
+  const normalized = path.normalize(trimmed);
+  const segments = normalized.split(path.sep);
+  return segments.some((segment) => segment && segment.startsWith(ICON_TEMP_PREFIX));
+}
+
 function spawnAsync(command, args = [], options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { ...options, windowsHide: true });
@@ -1178,10 +1187,14 @@ async function saveIconToCache(pkg, sourcePath, cleanupPaths = []) {
     cleanupTargets.add(cleanupPaths);
   }
   if (typeof sourcePath === 'string' && sourcePath.trim()) {
-    const basename = path.basename(sourcePath);
+    const normalizedSourcePath = sourcePath.trim();
+    const basename = path.basename(normalizedSourcePath);
     const lowerExtension = path.extname(basename).toLowerCase();
     if (lowerExtension === '.png' && basename.startsWith(XML_DRAWABLE_TEMP_PREFIX)) {
-      cleanupTargets.add(sourcePath);
+      cleanupTargets.add(normalizedSourcePath);
+    }
+    if (isWithinIconTempDir(normalizedSourcePath)) {
+      cleanupTargets.add(normalizedSourcePath);
     }
   }
   let destination = null;
@@ -1741,11 +1754,52 @@ async function resolveLayerReference(reference, decodedDirs) {
     }
     return null;
   }
-  const rasterPath = findRasterResource(decodedDirs, { type: parsed.type, name: parsed.name });
+  const searchTypes = [];
+  if (parsed.type) {
+    searchTypes.push(parsed.type);
+  }
+  if (parsed.type === 'drawable' || parsed.type === 'mipmap') {
+    const altType = parsed.type === 'drawable' ? 'mipmap' : 'drawable';
+    if (!searchTypes.includes(altType)) {
+      searchTypes.push(altType);
+    }
+  }
+  if (!searchTypes.length) {
+    searchTypes.push('drawable', 'mipmap');
+  }
+  let rasterPath = null;
+  for (const searchType of searchTypes) {
+    rasterPath = findRasterResource(decodedDirs, { type: searchType, name: parsed.name });
+    if (rasterPath) {
+      break;
+    }
+  }
   if (rasterPath) {
     return withTempFiles({ file: rasterPath });
   }
-  const xmlCandidates = collectEquivalentXmlDrawables(decodedDirs, { type: parsed.type, name: parsed.name });
+  const xmlCandidates = [];
+  const seenXml = new Set();
+  const registerXmlCandidates = (type) => {
+    if (!type) return;
+    const candidates = collectEquivalentXmlDrawables(decodedDirs, { type, name: parsed.name });
+    candidates.forEach((candidate) => {
+      if (!candidate) return;
+      const resolved = path.resolve(candidate);
+      if (seenXml.has(resolved)) return;
+      seenXml.add(resolved);
+      xmlCandidates.push(candidate);
+    });
+  };
+  const xmlSearchTypes = new Set(searchTypes);
+  if (parsed.type === 'drawable' || parsed.type === 'mipmap') {
+    xmlSearchTypes.add('drawable');
+    xmlSearchTypes.add('mipmap');
+  }
+  if (!xmlSearchTypes.size) {
+    xmlSearchTypes.add(parsed.type || 'drawable');
+    xmlSearchTypes.add('mipmap');
+  }
+  xmlSearchTypes.forEach(registerXmlCandidates);
   for (const xmlDrawablePath of xmlCandidates) {
     const rasterizedPath = await rasterizeXmlDrawable(xmlDrawablePath);
     if (rasterizedPath) {
