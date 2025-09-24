@@ -18,7 +18,8 @@
     }
   },
   "dependencies": {
-    "sharp": "^0.33.2"
+    "sharp": "^0.33.2",
+    "yauzl": "^3.2.0"
   },
   "devDependencies": {
     "electron": "^28.0.0",
