@@ -110,6 +110,16 @@ async function ensureAapt2Available() {
 }
 
 async function ensureVd2svgBinaryAvailable() {
+  const parentDir = path.dirname(base);
+  const vd2svgPathParent = process.platform === 'win32'
+    ? path.join(parentDir, 'node_modules', '.bin', 'vd2svg.cmd')
+    : path.join(parentDir, 'node_modules', '.bin', 'vd2svg');
+
+  if (fileExistsSync(vd2svgPathParent)) {
+    console.log('✅ vd2svg encontrado en:', vd2svgPathParent);
+    return vd2svgPathParent;
+  }
+
   const vd2svgPath = process.platform === 'win32'
     ? path.join(base, 'node_modules', '.bin', 'vd2svg.cmd')
     : path.join(base, 'node_modules', '.bin', 'vd2svg');
@@ -292,6 +302,10 @@ async function ensureJavaAvailable() {
   if (process.platform !== 'win32') {
     return 'java';
   }
+  const parentDir = path.dirname(base);
+  const portableJavaParent = path.join(parentDir, 'jre_portable', 'bin', 'java.exe');
+  if (fileExistsSync(portableJavaParent)) return portableJavaParent;
+
   const portableJava = path.join(base, 'jre_portable', 'bin', 'java.exe');
   if (fileExistsSync(portableJava)) return portableJava;
 
@@ -345,6 +359,7 @@ async function ensureJavaAvailable() {
     console.error('No se pudo preparar el entorno de Java:', error);
   }
 
+  if (fileExistsSync(portableJavaParent)) return portableJavaParent;
   if (fileExistsSync(portableJava)) return portableJava;
 
   try {
@@ -412,6 +427,10 @@ async function ensureSharpAvailable() {
 }
 
 async function ensureApktoolAvailable() {
+  const parentDir = path.dirname(base);
+  const jarPathParent = path.join(parentDir, 'apktool.jar');
+  if (fileExistsSync(jarPathParent)) return jarPathParent;
+
   const jarPath = path.join(base, 'apktool.jar');
   const batPath = path.join(base, 'apktool.bat');
   if (!fileExistsSync(jarPath)) {
