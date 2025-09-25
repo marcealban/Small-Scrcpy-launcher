@@ -1820,6 +1820,63 @@ function mapXmlValueToReference(value, resourceMap) {
   }
   return trimmed;
 }
+function findAdaptiveOwnerKey(elementStack, depth) {
+  for (let i = depth; i >= 0; i -= 1) {
+    const candidate = elementStack[i];
+    if (!candidate) continue;
+    const ownerName = candidate.split(':').pop();
+    if (!ownerName) continue;
+    const key = ownerName.toLowerCase();
+    if (['background', 'foreground', 'monochrome'].includes(key)) {
+      return key;
+    }
+  }
+  return null;
+}
+
+function extractReferenceFromLayerSection(attributesPart, innerPart) {
+  const attrSources = [];
+  if (attributesPart && typeof attributesPart === 'string') {
+    attrSources.push(attributesPart);
+  }
+  if (innerPart && typeof innerPart === 'string') {
+    attrSources.push(innerPart);
+  }
+  const attributePatterns = [
+    /android:drawable\s*=\s*"([^"]+)"/i,
+    /android:drawable\s*=\s*'([^']+)'/i,
+    /android:src\s*=\s*"([^"]+)"/i,
+    /android:src\s*=\s*'([^']+)'/i,
+    /android:color\s*=\s*"([^"]+)"/i,
+    /android:color\s*=\s*'([^']+)'/i,
+    /android:value\s*=\s*"([^"]+)"/i,
+    /android:value\s*=\s*'([^']+)'/i,
+    /android:fillColor\s*=\s*"([^"]+)"/i,
+    /android:fillColor\s*=\s*'([^']+)'/i,
+  ];
+  for (const source of attrSources) {
+    for (const pattern of attributePatterns) {
+      const match = source.match(pattern);
+      if (match && match[1]) {
+        return match[1].trim();
+      }
+    }
+  }
+  if (innerPart && typeof innerPart === 'string') {
+    const sanitized = innerPart.replace(/<!--([\s\S]*?)-->/g, '').trim();
+    if (sanitized) {
+      const colorMatch = sanitized.match(/(#[0-9a-fA-F]{3,8})/);
+      if (colorMatch && colorMatch[1]) {
+        return colorMatch[1].trim();
+      }
+      const valueMatch = sanitized.match(/@[^\s<]+/);
+      if (valueMatch && valueMatch[0]) {
+        return valueMatch[0].trim();
+      }
+    }
+  }
+  return null;
+}
 
 function parseAdaptiveIconFromXmlTree(xmlContent, resourceMap) {
   const result = { background: null, foreground: null, monochrome: null };
@@ -1834,43 +1891,58 @@ function parseAdaptiveIconFromXmlTree(xmlContent, resourceMap) {
       elementStack.length = depth + 1;
       continue;
     }
-    const attrMatch = line.match(/^(\s*)A:\s*[^\s:]+:drawable(?:\([^)]+\))?\s*=\s*(.+)$/);
+    const attrMatch = line.match(/^(\s*)A:\s*[^\s:]+:(drawable|src|color|value)(?:\([^)]+\))?\s*=\s*(.+)$/i);
     if (!attrMatch) continue;
     const depth = Math.floor(attrMatch[1].length / 2);
-    let owner = null;
-    for (let i = depth - 1; i >= 0; i -= 1) {
-      if (elementStack[i]) {
-        owner = elementStack[i];
-        break;
-      }
-    }
-    if (!owner) {
-      owner = elementStack[elementStack.length - 1] || null;
-    }
-    if (!owner) continue;
-    const ownerName = owner.split(':').pop();
-    if (!ownerName) continue;
-    const key = ownerName.toLowerCase();
-    if (!['background', 'foreground', 'monochrome'].includes(key)) continue;
-    if (result[key]) continue;
-    const valueWithRaw = attrMatch[2] || '';
-    const rawMatch = valueWithRaw.match(/\(Raw:\s*"([^\"]+)"\s*\)/);
+    const ownerKey = findAdaptiveOwnerKey(elementStack, depth);
+    if (!ownerKey || result[ownerKey]) continue;
+    const valueWithRaw = attrMatch[3] || '';
+    const rawMatch = valueWithRaw.match(/\(Raw:\s*"([^"]+)"\s*\)/);
     const primaryValue = valueWithRaw.replace(/\(Raw:.*$/, '').trim();
-    const mappedPrimary = mapXmlValueToReference(primaryValue, resourceMap);
-    if (mappedPrimary) {
-      result[key] = mappedPrimary;
-      continue;
+    let mappedPrimary = mapXmlValueToReference(primaryValue, resourceMap);
+    if (!mappedPrimary && rawMatch && rawMatch[1]) {
+      mappedPrimary = mapXmlValueToReference(rawMatch[1], resourceMap);
     }
-    if (rawMatch && rawMatch[1]) {
-      const mappedRaw = mapXmlValueToReference(rawMatch[1], resourceMap);
-      if (mappedRaw) {
-        result[key] = mappedRaw;
-      }
+    if (!mappedPrimary) {
+      const cleaned = primaryValue.replace(/^['"]|['"]$/g, '').trim();
+      mappedPrimary = cleaned || (rawMatch && rawMatch[1] ? rawMatch[1].trim() : null);
+    }
+    if (mappedPrimary) {
+      result[ownerKey] = mappedPrimary;
     }
   }
   return result;
 }
 
+function parseAdaptiveIconXml(xmlContent) {
+  const result = { background: null, foreground: null, monochrome: null };
+  if (typeof xmlContent !== 'string') return result;
+  const layerRegex = /<(background|foreground|monochrome)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  let match = layerRegex.exec(xmlContent);
+  while (match) {
+    const key = match[1].toLowerCase();
+    if (!result[key]) {
+      const value = extractReferenceFromLayerSection(match[2], match[3]);
+      if (value) {
+        result[key] = value;
+      }
+    }
+    match = layerRegex.exec(xmlContent);
+  }
+  const selfClosingRegex = /<(background|foreground|monochrome)\b([^\/>]*?)\/>/gi;
+  let selfMatch = selfClosingRegex.exec(xmlContent);
+  while (selfMatch) {
+    const key = selfMatch[1].toLowerCase();
+    if (!result[key]) {
+      const value = extractReferenceFromLayerSection(selfMatch[2], '');
+      if (value) {
+        result[key] = value;
+      }
+    }
+    selfMatch = selfClosingRegex.exec(xmlContent);
+  }
+  return result;
+}
 async function buildResourceNameMap(apks) {
   const combined = new Map();
   if (!Array.isArray(apks) || !apks.length) return combined;
