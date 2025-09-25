@@ -175,27 +175,43 @@ function isWithinIconTempDir(filePath) {
 
 function spawnAsync(command, args = [], options = {}) {
   return new Promise((resolve, reject) => {
+    console.log(`🔧 Ejecutando: ${command} ${args.join(' ')}`);
+    if (options.cwd) {
+      console.log(`📁 Directorio de trabajo: ${options.cwd}`);
+    }
+
     const child = spawn(command, args, { ...options, windowsHide: true });
     let stdout = '';
     let stderr = '';
+
     if (child.stdout) {
       child.stdout.on('data', (chunk) => {
         stdout += chunk.toString();
       });
     }
+
     if (child.stderr) {
       child.stderr.on('data', (chunk) => {
         stderr += chunk.toString();
       });
     }
+
     child.on('error', (error) => {
+      console.error(`❌ Error al ejecutar comando: ${error.message}`);
       reject(error);
     });
+
     child.on('close', (code) => {
       if (code === 0) {
+        console.log('✅ Comando ejecutado exitosamente');
         resolve({ code, stdout, stderr });
         return;
       }
+
+      console.error(`❌ Comando falló con código ${code}`);
+      if (stderr) console.error(`STDERR: ${stderr}`);
+      if (stdout) console.error(`STDOUT: ${stdout}`);
+
       const error = new Error(stderr.trim() || stdout.trim() || `El comando ${command} finalizó con código ${code}.`);
       error.code = code;
       error.stdout = stdout;
@@ -1727,6 +1743,8 @@ async function extractZipEntry(zipPath, entryName, destinationDir) {
 
 async function decodeApkFile(apkPath, outputDir) {
   if (!apkPath || !outputDir) return null;
+
+  // Obtener Java
   let javaPath;
   try {
     javaPath = await ensureJavaAvailable();
@@ -1737,20 +1755,124 @@ async function decodeApkFile(apkPath, outputDir) {
     console.error(`❌ ${message}`);
     throw error instanceof Error ? error : new Error(message);
   }
+
+  // Obtener apktool.jar
   const apktoolJar = await ensureApktoolAvailable();
-  if (!apktoolJar) return null;
+  if (!apktoolJar) {
+    console.error('❌ No se encontró apktool.jar');
+    return null;
+  }
+
+  console.log(`🔧 Decodificando APK con Java: ${javaPath}`);
+  console.log(`🔧 Usando apktool: ${apktoolJar}`);
+  console.log(`📦 APK a decodificar: ${apkPath}`);
+  console.log(`📁 Directorio de salida: ${outputDir}`);
+
+  // Limpiar directorio de salida si existe
   try {
     await removePathIfExists(outputDir);
   } catch {
     /* ignore */
   }
+
+  // IMPORTANTE: Usar rutas absolutas para todo
+  const absoluteApkPath = path.resolve(apkPath);
+  const absoluteOutputDir = path.resolve(outputDir);
+  const absoluteApktoolJar = path.resolve(apktoolJar);
+
+  // Determinar el directorio de trabajo (donde está el APK)
+  const workingDir = path.dirname(absoluteApkPath);
+  const apkFileName = path.basename(absoluteApkPath);
+
   try {
-    await spawnAsync(javaPath, ['-jar', apktoolJar, 'd', '-f', apkPath, '-o', outputDir], { cwd: base });
+    console.log(`⏳ Ejecutando apktool desde: ${workingDir}`);
+
+    const result = await spawnAsync(
+      javaPath,
+      [
+        '-jar',
+        absoluteApktoolJar,
+        'd',
+        '-f',
+        apkFileName,
+        '-o',
+        absoluteOutputDir
+      ],
+      {
+        cwd: workingDir,
+        windowsHide: true
+      }
+    );
+
+    console.log('✅ APK decodificado exitosamente');
+    if (result && result.stdout) {
+      console.log(`📤 Salida de apktool: ${result.stdout}`);
+    }
+    if (result && result.stderr) {
+      console.log(`📥 Mensajes de apktool: ${result.stderr}`);
+    }
+
+    // Verificar que se creó el directorio
+    if (!fileExistsSync(outputDir)) {
+      console.error(`❌ El directorio de salida no se creó: ${outputDir}`);
+      return null;
+    }
+
+    // Verificar que tiene contenido
+    const resDir = path.join(outputDir, 'res');
+    if (!fileExistsSync(resDir)) {
+      console.error(`❌ No se encontró la carpeta res en: ${resDir}`);
+      return null;
+    }
+
     return outputDir;
   } catch (error) {
-    console.error(`No se pudo decodificar ${apkPath}:`, error);
+    console.error('❌ Error ejecutando apktool:', error);
+    if (error.stderr) {
+      console.error(`STDERR: ${error.stderr}`);
+    }
+    if (error.stdout) {
+      console.error(`STDOUT: ${error.stdout}`);
+    }
     return null;
   }
+}
+
+async function verifyDecodedStructure(decodedDir) {
+  console.log(`🔍 Verificando estructura decodificada en: ${decodedDir}`);
+
+  const requiredDirs = ['res'];
+  const missingDirs = [];
+
+  for (const dir of requiredDirs) {
+    const fullPath = path.join(decodedDir, dir);
+    if (!fileExistsSync(fullPath)) {
+      missingDirs.push(dir);
+    } else {
+      console.log(`✅ Encontrado: ${dir}`);
+
+      // Verificar que res tiene contenido
+      if (dir === 'res') {
+        try {
+          const entries = fs.readdirSync(fullPath);
+          console.log(`📋 Carpetas en res: ${entries.slice(0, 10).join(', ')}${entries.length > 10 ? '...' : ''}`);
+
+          if (entries.length === 0) {
+            console.error('⚠️ La carpeta res está vacía');
+          }
+        } catch (error) {
+          console.error('❌ Error leyendo carpeta res:', error);
+        }
+      }
+    }
+  }
+
+  if (missingDirs.length > 0) {
+    console.error(`❌ Carpetas faltantes: ${missingDirs.join(', ')}`);
+    return false;
+  }
+
+  return true;
 }
 
 function parseAdaptiveIconXml(xmlContent) {
@@ -2495,11 +2617,33 @@ async function composeAdaptiveIcon(layers, outputPath) {
 }
 
 async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
+  console.log(`\n🎯 Iniciando extracción de icono adaptativo para: ${pkg}`);
+  console.log(`📋 Tipo de icono: ${iconInfo.type}`);
+  console.log(`📍 Ruta del icono: ${iconInfo.path}`);
+  console.log(`📁 Directorio temporal: ${tempDir}`);
+
   const baseApk = localApks[0];
+  console.log(`📦 APK base: ${baseApk.localPath}`);
+
   const decodedDirs = [];
   const baseOutput = path.join(tempDir, 'base_decodificado');
+
+  console.log(`⏳ Decodificando APK base a: ${baseOutput}`);
   const decodedBase = await decodeApkFile(baseApk.localPath, baseOutput);
-  if (!decodedBase) return null;
+
+  if (!decodedBase) {
+    console.error('❌ Fallo al decodificar APK base');
+    return null;
+  }
+
+  console.log(`✅ APK base decodificado exitosamente en: ${decodedBase}`);
+
+  const isValid = await verifyDecodedStructure(decodedBase);
+  if (!isValid) {
+    console.error('❌ Estructura decodificada inválida');
+    return null;
+  }
+
   decodedDirs.push(decodedBase);
   const apkIconPath = typeof iconInfo.path === 'string' ? iconInfo.path.trim() : '';
   if (!apkIconPath) return null;
@@ -2604,8 +2748,30 @@ async function extractAdaptiveIcon(pkg, iconInfo, localApks, tempDir) {
 
 async function extractIconForPackage(pkg) {
   if (!pkg) return null;
-  await ensureSharpAvailable();
+
+  console.log(`\n📱 Iniciando extracción de icono para: ${pkg}`);
+
+  // Verificar herramientas necesarias ANTES de crear tempDir
+  try {
+    const javaPath = await ensureJavaAvailable();
+    console.log(`✅ Java encontrado: ${javaPath}`);
+
+    const apktoolJar = await ensureApktoolAvailable();
+    if (!apktoolJar) {
+      throw new Error('apktool.jar no disponible');
+    }
+    console.log(`✅ apktool.jar encontrado: ${apktoolJar}`);
+
+    await ensureSharpAvailable();
+    console.log('✅ Sharp disponible');
+  } catch (error) {
+    console.error('❌ Herramientas necesarias no disponibles:', error);
+    return null;
+  }
+
   const tempDir = await fsp.mkdtemp(path.join(base, `${ICON_TEMP_PREFIX}${sanitizePackageForTemp(pkg)}_`));
+  console.log(`📁 Directorio temporal creado: ${tempDir}`);
+
   const localApks = [];
   try {
     const remotePaths = await getPackageApkPaths(pkg);
