@@ -22,7 +22,6 @@ contextBridge.exposeInMainWorld('launcher', {
   updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings),
   getAudioState: () => ipcRenderer.invoke('get-audio-state'),
   resetAppCounts: () => ipcRenderer.invoke('reset-app-counts'),
-  extractIcons: () => ipcRenderer.invoke('run-icon-extraction'),
   onAppCountsReset: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const subscription = () => callback();

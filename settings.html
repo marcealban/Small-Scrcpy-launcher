@@ -162,8 +162,7 @@
     margin-top: 4px;
   }
 
-  #resetCountsBtn,
-  #extractIconsBtn {
+  #resetCountsBtn {
     -webkit-app-region: no-drag;
     width: 100%;
     padding: 10px 14px;
@@ -176,14 +175,12 @@
     transition: all 0.2s ease;
   }
 
-  #resetCountsBtn:hover,
-  #extractIconsBtn:hover {
+  #resetCountsBtn:hover {
     background: rgba(255, 255, 255, 0.18);
     border-color: rgba(255, 255, 255, 0.25);
   }
 
-  #resetCountsBtn:active,
-  #extractIconsBtn:active {
+  #resetCountsBtn:active {
     transform: scale(0.98);
   }
 
@@ -342,8 +339,6 @@
         Se aplica a las apps ejecutadas desde la lista. Usa un valor entre 1 y 32 Mb/s. Un valor mayor da una mejor calidad de imagen pero consume más recursos.
       </div>
     </div>
-    <button id="extractIconsBtn" type="button">Extraer iconos</button>
-    <div id="extractIconsStatus" class="hint" aria-live="polite"></div>
     <button id="resetCountsBtn" type="button">Resetear contador de apps más usadas</button>
   </div>
 
@@ -372,8 +367,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   const mirrorBitRateInput = document.getElementById('mirrorBitRate');
   const appBitRateInput = document.getElementById('appBitRate');
   const resetCountsBtn = document.getElementById('resetCountsBtn');
-  const extractIconsBtn = document.getElementById('extractIconsBtn');
-  const extractIconsStatus = document.getElementById('extractIconsStatus');
   const confirmModal = document.getElementById('confirmResetModal');
   const confirmYes = document.getElementById('confirmResetYes');
   const confirmNo = document.getElementById('confirmResetNo');
@@ -635,43 +628,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   const openConfirmModal = () => {
     confirmModal.classList.add('show');
   };
-
-  const setExtractIconsStatus = (message) => {
-    if (!extractIconsStatus) return;
-    extractIconsStatus.textContent = message || '';
-  };
-
-  const handleExtractIconsClick = async () => {
-    if (!extractIconsBtn) return;
-    extractIconsBtn.disabled = true;
-    setExtractIconsStatus('Iniciando extracción de iconos...');
-
-    try {
-      if (typeof launcher === 'undefined' || typeof launcher.extractIcons !== 'function') {
-        setExtractIconsStatus('La extracción de iconos no está disponible.');
-        return;
-      }
-
-      const result = await launcher.extractIcons();
-      if (result && result.success) {
-        setExtractIconsStatus('Iconos extraídos correctamente.');
-      } else if (result && result.error === 'unsupported-platform') {
-        setExtractIconsStatus('La extracción de iconos solo está disponible en Windows.');
-      } else {
-        const errorText = result && result.error ? String(result.error) : 'Error desconocido.';
-        setExtractIconsStatus(`No se pudieron extraer los iconos: ${errorText}`);
-      }
-    } catch (error) {
-      const message = error && error.message ? error.message : String(error);
-      setExtractIconsStatus(`Error durante la extracción: ${message}`);
-    } finally {
-      extractIconsBtn.disabled = false;
-    }
-  };
-
-  if (extractIconsBtn) {
-    extractIconsBtn.addEventListener('click', handleExtractIconsClick);
-  }
 
   resetCountsBtn.addEventListener('click', openConfirmModal);
 
