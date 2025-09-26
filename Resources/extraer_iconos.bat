@@ -17,17 +17,41 @@ if not exist "%AAPT2%" (
 set "ICON_CACHE=%SCRIPT_DIR%\cache_iconos"
 if not exist "%ICON_CACHE%" md "%ICON_CACHE%"
 
-rem Obtener la ruta del archivo de preferencias
+rem Obtener la ruta del archivo de preferencias desde diferentes ubicaciones posibles
 for /f "usebackq tokens=* delims=" %%P in (`powershell -NoProfile -Command "^$
   $ErrorActionPreference='SilentlyContinue';
+  $scriptDir = Resolve-Path '%SCRIPT_DIR%' -ErrorAction SilentlyContinue;
+  $portableDir = $env:PORTABLE_EXECUTABLE_DIR;
+  if (-not $portableDir -and $scriptDir) { $portableDir = $scriptDir.ProviderPath }
+  $candidates = New-Object System.Collections.Generic.List[string];
   $appData=[Environment]::GetFolderPath('ApplicationData');
-  if (-not $appData) { return }
-  $pref=Join-Path $appData 'ScrcpyLauncher\\preferences.json';
-  if (Test-Path $pref) { Write-Output $pref }
+  if ($appData) { $candidates.Add((Join-Path $appData 'ScrcpyLauncher\\preferences.json')) }
+  $localAppData=[Environment]::GetFolderPath('LocalApplicationData');
+  if ($localAppData) { $candidates.Add((Join-Path $localAppData 'ScrcpyLauncher\\preferences.json')) }
+  if ($scriptDir) {
+    $candidates.Add((Join-Path $scriptDir 'preferences.json'))
+    $candidates.Add((Join-Path $scriptDir 'ScrcpyLauncher\\preferences.json'))
+    $candidates.Add((Join-Path $scriptDir 'data\\preferences.json'))
+    $candidates.Add((Join-Path $scriptDir 'data\\ScrcpyLauncher\\preferences.json'))
+  }
+  if ($portableDir) {
+    try { $portableResolved = (Resolve-Path $portableDir -ErrorAction Stop).ProviderPath }
+    catch { $portableResolved = $portableDir }
+    $candidates.Add((Join-Path $portableResolved 'preferences.json'))
+    $candidates.Add((Join-Path $portableResolved 'ScrcpyLauncher\\preferences.json'))
+    $candidates.Add((Join-Path $portableResolved 'data\\preferences.json'))
+    $candidates.Add((Join-Path $portableResolved 'data\\ScrcpyLauncher\\preferences.json'))
+  }
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path $candidate)) {
+      Write-Output $candidate
+      break
+    }
+  }
 "`) do set "PREF_PATH=%%P"
 
 if not defined PREF_PATH (
-  echo ❌ No se encontro preferences.json en %%APPDATA%%\ScrcpyLauncher.
+  echo ❌ No se encontro preferences.json en las rutas conocidas.
   goto :fatal
 )
 
