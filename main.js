@@ -23,6 +23,7 @@ const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : '
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
 const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
 const aapt2ExecutablePath = process.platform === 'win32' ? path.join(base, 'aapt2.exe') : 'aapt2';
+const isIconExtractionMode = process.argv.includes('--extract-icons');
 let PREF_PATH;
 let appLabelCache = null;
 const labelQueue = [];
@@ -32,10 +33,6 @@ const TEMP_APK_NAME = '__tmp_app_label.apk';
 let appIconCache = null;
 let sharpInstance = null;
 let ensureSharpAvailabilityPromise = null;
-const iconQueue = [];
-const queuedIconPackages = new Set();
-const failedIconPackages = new Set();
-let isProcessingIcons = false;
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
   mirrorBitRate: 10,
@@ -98,6 +95,19 @@ async function ensureResourceFile(fileName) {
     console.error(`No se pudo copiar ${fileName} al directorio base:`, error);
     return null;
   }
+}
+
+async function fetchLauncherPackageNames(deviceId) {
+  const override = typeof deviceId === 'string' ? deviceId.trim() : '';
+  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"', override);
+  const cmd =
+    `${adbShell} | ` +
+    `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
+  const out = await run(cmd);
+  return out
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => /^[\w\.]+$/.test(l));
 }
 
 async function ensureAapt2Available() {
@@ -1159,25 +1169,38 @@ function createShortcutsWindow() {
   return shortcutsWindow;
 }
 
-app.whenReady().then(async () => {
-  PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
-  await ensureAapt2Available();
-  createWindow();
-});
+if (isIconExtractionMode) {
+  app.whenReady().then(async () => {
+    try {
+      await runIconExtractionCli();
+      app.exit(0);
+    } catch (error) {
+      console.error('❌ Falló la extracción de iconos:', error);
+      app.exit(1);
+    }
+  });
+} else {
+  app.whenReady().then(async () => {
+    PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
+    await ensureAapt2Available();
+    await ensureResourceFile('extraer_iconos.bat');
+    createWindow();
+  });
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
 
-ipcMain.on('move-window', (event, deltaX, deltaY) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || win.isDestroyed()) return;
-  if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
-  const [x, y] = win.getPosition();
-  const nextX = Math.round(x + deltaX);
-  const nextY = Math.round(y + deltaY);
-  win.setPosition(nextX, nextY);
-});
+  ipcMain.on('move-window', (event, deltaX, deltaY) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return;
+    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+    const [x, y] = win.getPosition();
+    const nextX = Math.round(x + deltaX);
+    const nextY = Math.round(y + deltaY);
+    win.setPosition(nextX, nextY);
+  });
+}
 
 function readPrefs() {
   if (!PREF_PATH) return {};
@@ -1365,54 +1388,6 @@ async function processLabelQueue() {
     }
   }
   isProcessingLabels = false;
-}
-
-function queueAppIcons(packages = []) {
-  const icons = getAppIconCache();
-  packages.forEach((pkg) => {
-    if (!pkg) return;
-    if (icons[pkg] || queuedIconPackages.has(pkg) || failedIconPackages.has(pkg)) return;
-    queuedIconPackages.add(pkg);
-    iconQueue.push(pkg);
-  });
-  processIconQueue();
-}
-
-async function processIconQueue() {
-  if (isProcessingIcons) return;
-  isProcessingIcons = true;
-  while (iconQueue.length) {
-    const pkg = iconQueue.shift();
-    queuedIconPackages.delete(pkg);
-    if (!pkg || getCachedIconPath(pkg)) continue;
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('package-icon-started', pkg);
-    }
-
-    let success = false;
-    try {
-      const result = await extractIconForPackage(pkg);
-      success = Boolean(result);
-      if (success) {
-        failedIconPackages.delete(pkg);
-      } else {
-        failedIconPackages.add(pkg);
-      }
-    } catch (error) {
-      console.error(`Failed to extract icon for ${pkg}:`, error);
-      failedIconPackages.add(pkg);
-    }
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('package-icon-updated', {
-        package: pkg,
-        icon: success ? getCachedIconUrl(pkg) : null,
-        success
-      });
-    }
-  }
-  isProcessingIcons = false;
 }
 
 async function extractLabelForPackage(pkg) {
@@ -3259,6 +3234,74 @@ async function fetchAdbDevices() {
   return { output, devices };
 }
 
+async function runIconExtractionCli() {
+  console.log('==============================');
+  console.log('  Extracción de iconos (CLI)  ');
+  console.log('==============================');
+
+  PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
+
+  await ensureAapt2Available();
+  await ensureIconCacheDir();
+
+  let targetDevice = '';
+  try {
+    const { devices } = await fetchAdbDevices();
+    const usable = devices.filter(device => device && device.state === 'device');
+    if (usable.length === 1) {
+      targetDevice = usable[0].id;
+      console.log(`📱 Dispositivo detectado: ${targetDevice}`);
+    } else if (!usable.length) {
+      console.log('⚠️ No se detectaron dispositivos listos. Se intentará usar la conexión por defecto.');
+    } else {
+      console.log('⚠️ Múltiples dispositivos detectados. Se usará la conexión por defecto.');
+    }
+  } catch (error) {
+    console.error('❌ No se pudieron enumerar dispositivos ADB:', error);
+  }
+
+  if (targetDevice) {
+    currentDevice = targetDevice;
+  }
+
+  let packages = [];
+  try {
+    packages = await fetchLauncherPackageNames(targetDevice);
+  } catch (error) {
+    console.error('❌ No se pudo obtener la lista de aplicaciones:', error);
+    throw error;
+  }
+
+  if (!packages.length) {
+    console.log('ℹ️ No se encontraron aplicaciones para extraer iconos.');
+    return;
+  }
+
+  console.log(`📦 Aplicaciones detectadas: ${packages.length}`);
+
+  let extractedCount = 0;
+  for (const pkg of packages) {
+    try {
+      if (getCachedIconPath(pkg)) {
+        console.log(`⏭️  Icono ya existente para ${pkg}.`);
+        continue;
+      }
+      const result = await extractIconForPackage(pkg);
+      if (result) {
+        extractedCount += 1;
+        console.log(`✅ Icono guardado en: ${result}`);
+      } else {
+        console.log(`⚠️ No se pudo extraer el icono de ${pkg}.`);
+      }
+    } catch (error) {
+      console.error(`❌ Error extrayendo icono para ${pkg}:`, error);
+    }
+  }
+
+  console.log('------------------------------');
+  console.log(`🎉 Extracción finalizada. Iconos nuevos: ${extractedCount}`);
+}
+
 ipcMain.handle('scrcpy-start-update', async () => {
   if (ongoingScrcpyDownload) {
     return { started: false, reason: 'busy' };
@@ -3296,27 +3339,46 @@ ipcMain.handle('open-external', async (_event, url) => {
   }
 });
 
-ipcMain.handle('close', () => {
-  if (mainWindow) mainWindow.close();
-});
+if (!isIconExtractionMode) {
+  ipcMain.handle('close', () => {
+    if (mainWindow) mainWindow.close();
+  });
 
-ipcMain.handle('minimize', () => {
-  if (mainWindow) mainWindow.minimize();
-});
+  ipcMain.handle('minimize', () => {
+    if (mainWindow) mainWindow.minimize();
+  });
 
-ipcMain.handle('connect', async () => {
-  const { output, devices } = await fetchAdbDevices();
-  if (devices.length === 1 && devices[0].state === 'device') {
-    currentDevice = devices[0].id;
-  } else {
-    currentDevice = '';
-  }
-  return { output, devices };
-});
+  ipcMain.handle('connect', async () => {
+    const { output, devices } = await fetchAdbDevices();
+    if (devices.length === 1 && devices[0].state === 'device') {
+      currentDevice = devices[0].id;
+    } else {
+      currentDevice = '';
+    }
+    return { output, devices };
+  });
 
-ipcMain.handle('refresh-devices', async () => {
-  return fetchAdbDevices();
-});
+  ipcMain.handle('refresh-devices', async () => {
+    return fetchAdbDevices();
+  });
+
+  ipcMain.handle('run-icon-extraction', async () => {
+    if (process.platform !== 'win32') {
+      return { success: false, error: 'unsupported-platform' };
+    }
+
+    try {
+      const scriptName = 'extraer_iconos.bat';
+      await ensureResourceFile(scriptName);
+      const scriptPath = path.join(base, scriptName);
+      const { stdout, stderr } = await spawnAsync('cmd.exe', ['/c', scriptPath], { cwd: base });
+      getAppIconCache(true);
+      return { success: true, stdout, stderr };
+    } catch (error) {
+      console.error('❌ Error al ejecutar el script de extracción de iconos:', error);
+      return { success: false, error: error && error.message ? error.message : 'unknown-error' };
+    }
+  });
 
 ipcMain.handle('disconnect-device', async (_event, deviceId) => {
   const target = typeof deviceId === 'string' ? deviceId.trim() : '';
@@ -3344,18 +3406,9 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
 });
 
 ipcMain.handle('list-packages', async (_event, deviceId) => {
-  const override = typeof deviceId === 'string' ? deviceId.trim() : '';
-  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"', override);
-  const cmd =
-    `${adbShell} | ` +
-    `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
-  const out = await run(cmd);
-  const packages = out
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => /^[\w\.]+$/.test(l));
+  const packages = await fetchLauncherPackageNames(deviceId);
   const labels = getAppLabelCache();
-  const icons = getAppIconCache();
+  const icons = getAppIconCache(true);
   const apps = packages.map(pkg => {
     const label = labels[pkg];
     const iconUrl = getCachedIconUrl(pkg);
@@ -3371,11 +3424,6 @@ ipcMain.handle('list-packages', async (_event, deviceId) => {
   if (missing.length) {
     const pendingPackages = [...missing];
     setTimeout(() => queueAppLabels(pendingPackages), 0);
-  }
-  const missingIcons = packages.filter(pkg => !icons[pkg]);
-  if (missingIcons.length) {
-    const pendingIcons = [...missingIcons];
-    setTimeout(() => queueAppIcons(pendingIcons), 0);
   }
   return apps;
 });
@@ -3543,3 +3591,4 @@ ipcMain.handle('reset-app-counts', () => {
   }
   return true;
 });
+}
