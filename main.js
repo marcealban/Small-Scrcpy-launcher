@@ -6,6 +6,7 @@ const fs = require('fs');
 const https = require('https');
 const { pipeline } = require('stream');
 const { promisify } = require('util');
+const { pathToFileURL } = require('url');
 
 const pipelineAsync = promisify(pipeline);
 
@@ -21,6 +22,7 @@ const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : '
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
 const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
 const aapt2ExecutablePath = process.platform === 'win32' ? path.join(base, 'aapt2.exe') : 'aapt2';
+const ICON_CACHE_DIR = path.join(base, 'cache_iconos');
 let PREF_PATH;
 let appLabelCache = null;
 const labelQueue = [];
@@ -80,6 +82,25 @@ async function ensureResourceFile(fileName) {
     return targetPath;
   } catch (error) {
     console.error(`No se pudo copiar ${fileName} al directorio base:`, error);
+    return null;
+  }
+}
+
+function resolveCachedIcon(packageName) {
+  const pkg = typeof packageName === 'string' ? packageName.trim() : '';
+  if (!pkg) return null;
+
+  const iconPath = path.join(ICON_CACHE_DIR, `${pkg}.png`);
+  try {
+    fs.accessSync(iconPath, fs.constants.F_OK);
+  } catch {
+    return null;
+  }
+
+  try {
+    return pathToFileURL(iconPath).href;
+  } catch (error) {
+    console.error(`No se pudo convertir el icono para ${pkg} a URL:`, error);
     return null;
   }
 }
@@ -1565,12 +1586,13 @@ ipcMain.handle('list-packages', async (_event, deviceId) => {
   const labels = getAppLabelCache();
   const apps = packages.map(pkg => {
     const label = labels[pkg];
+    const icon = resolveCachedIcon(pkg);
     return {
       package: pkg,
       name: label || pkg,
       hasLabel: Boolean(label),
-      icon: null,
-      hasIcon: false
+      icon,
+      hasIcon: Boolean(icon)
     };
   });
   const missing = packages.filter(pkg => !labels[pkg]);
