@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
-const { spawn } = require('child_process');
+const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
 const fs = require('fs');
 const https = require('https');
@@ -95,6 +95,31 @@ async function fetchLauncherPackageNames(deviceId) {
     .split('\n')
     .map(l => l.trim())
     .filter(l => /^[\w\.]+$/.test(l));
+}
+
+function run(command, options = {}) {
+  return new Promise((resolve, reject) => {
+    console.log(`🔧 Ejecutando (shell): ${command}`);
+    const child = exec(command, { ...options, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        const message = stderr?.trim() || stdout?.trim() || error.message || `El comando falló: ${command}`;
+        const err = new Error(message);
+        err.code = error.code;
+        err.stdout = stdout;
+        err.stderr = stderr;
+        console.error(`❌ Error al ejecutar comando: ${message}`);
+        reject(err);
+        return;
+      }
+      console.log('✅ Comando ejecutado exitosamente');
+      resolve(stdout);
+    });
+
+    child.on('error', (error) => {
+      console.error(`❌ Error al iniciar comando: ${error.message}`);
+      reject(error);
+    });
+  });
 }
 
 async function ensureAapt2Available() {
