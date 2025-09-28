@@ -1315,4 +1315,3 @@ ipcMain.handle('reset-app-counts', () => {
   }
   return true;
 });
-}
