@@ -1131,10 +1131,7 @@ function startAudioSession(options = {}) {
   }
   audioState.closing = false;
 
-  const settings = getGlobalSettings();
-  const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
   const args = ['--no-video', '--no-control'];
-  if (bitRate) args.push(`--video-bit-rate=${bitRate}M`);
   if (currentDevice) args.push('-s', currentDevice);
   const windowTitleArgs = buildWindowTitleArgs('scrcpy audio');
   if (windowTitleArgs.length) {
