@@ -761,6 +761,413 @@ function buildWindowTitleArgs(title) {
   return ['--window-title', normalized];
 }
 
+function sanitizeGlobalSettings(settings = {}) {
+  const sanitized = {};
+  if (typeof settings.closeOnVdClose === 'boolean') {
+    sanitized.closeOnVdClose = settings.closeOnVdClose;
+  }
+  if (typeof settings.turnScreenOffOnApps === 'boolean') {
+    sanitized.turnScreenOffOnApps = settings.turnScreenOffOnApps;
+  }
+  if (typeof settings.turnScreenOffOnMirror === 'boolean') {
+    sanitized.turnScreenOffOnMirror = settings.turnScreenOffOnMirror;
+  }
+  if (typeof settings.preventDeviceSleep === 'boolean') {
+    sanitized.preventDeviceSleep = settings.preventDeviceSleep;
+  }
+  if (typeof settings.autoStartAudio === 'boolean') {
+    sanitized.autoStartAudio = settings.autoStartAudio;
+  }
+  const mirrorBitRate = sanitizeBitRate(settings.mirrorBitRate);
+  if (mirrorBitRate !== undefined) {
+    sanitized.mirrorBitRate = mirrorBitRate;
+  }
+  const appBitRate = sanitizeBitRate(settings.appBitRate);
+  if (appBitRate !== undefined) {
+    sanitized.appBitRate = appBitRate;
+  }
+  return sanitized;
+}
+
+function extractGlobalSettings(prefs) {
+  return { ...DEFAULT_GLOBAL_SETTINGS, ...(prefs.__globalSettings || {}) };
+}
+
+function getGlobalSettings(forceReload = false) {
+  if (!forceReload && cachedGlobalSettings) {
+    return cachedGlobalSettings;
+  }
+  const prefs = readPrefs();
+  cachedGlobalSettings = extractGlobalSettings(prefs);
+  return cachedGlobalSettings;
+}
+
+function saveGlobalSettings(newSettings = {}) {
+  const prefs = readPrefs();
+  const merged = { ...extractGlobalSettings(prefs), ...sanitizeGlobalSettings(newSettings) };
+  prefs.__globalSettings = merged;
+  writePrefs(prefs);
+  cachedGlobalSettings = merged;
+  return merged;
+}
+
+const scrcpySessions = new Map();
+let nextScrcpySessionId = 1;
+let activeVideoSessions = 0;
+
+const audioState = {
+  sessionId: null,
+  requestedAutomatically: false,
+  requestedManually: false,
+  keepAliveWithoutVideo: false,
+  closing: false,
+  suppressedByUser: false
+};
+
+function isVideoSession(session) {
+  return Boolean(session && (session.type === 'app' || session.type === 'mirror'));
+}
+
+function hasVisibleVideoSession() {
+  for (const session of scrcpySessions.values()) {
+    if (isVideoSession(session) && session.windowVisible) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getAudioSession() {
+  if (audioState.sessionId && scrcpySessions.has(audioState.sessionId)) {
+    return scrcpySessions.get(audioState.sessionId);
+  }
+  for (const session of scrcpySessions.values()) {
+    if (session.type === 'audio') {
+      audioState.sessionId = session.id;
+      return session;
+    }
+  }
+  audioState.sessionId = null;
+  return null;
+}
+
+function getAudioStateForRenderer() {
+  return {
+    active: Boolean(getAudioSession()),
+    activeVideoSessions,
+    requestedAutomatically: audioState.requestedAutomatically,
+    requestedManually: audioState.requestedManually,
+    keepAliveWithoutVideo: audioState.keepAliveWithoutVideo,
+    closing: audioState.closing,
+    suppressedByUser: audioState.suppressedByUser
+  };
+}
+
+function notifyAudioStateChange() {
+  const state = getAudioStateForRenderer();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('audio-state-changed', state);
+  }
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.webContents.send('audio-state-changed', state);
+  }
+}
+
+function requestAudioShutdown(session, options = {}) {
+  if (!session || !session.process) return;
+  if (session.closing) return;
+  const suppressedByUser = Boolean(options.suppressedByUser);
+  session.closing = true;
+  audioState.closing = true;
+  audioState.suppressedByUser = suppressedByUser;
+  try {
+    session.process.kill();
+  } catch (error) {
+    console.error('Failed to stop audio session:', error);
+    audioState.closing = false;
+  }
+  notifyAudioStateChange();
+}
+
+function shouldMaintainAudio() {
+  if (audioState.requestedManually && audioState.keepAliveWithoutVideo) {
+    return true;
+  }
+  if (audioState.suppressedByUser && !audioState.requestedManually) {
+    return false;
+  }
+  if (activeVideoSessions > 0 && hasVisibleVideoSession()) {
+    if (audioState.requestedManually || audioState.requestedAutomatically) {
+      return true;
+    }
+    const settings = getGlobalSettings();
+    return settings.autoStartAudio !== false;
+  }
+  return false;
+}
+
+function maybeEnsureAudioForVideo() {
+  const audioSession = getAudioSession();
+  if (audioSession) {
+    if (audioState.closing) {
+      audioState.closing = false;
+      audioSession.closing = false;
+    }
+    audioSession.hasLinkedVideo = true;
+    audioSession.manualPersistWithoutVideo = false;
+    audioState.keepAliveWithoutVideo = false;
+    notifyAudioStateChange();
+    return;
+  }
+  if (!hasVisibleVideoSession()) {
+    return;
+  }
+  if (audioState.suppressedByUser && !audioState.requestedManually) {
+    return;
+  }
+  if (audioState.requestedManually) {
+    audioState.suppressedByUser = false;
+    startAudioSession({ requestedManually: true });
+    return;
+  }
+  const settings = getGlobalSettings();
+  if (settings.autoStartAudio !== false) {
+    audioState.requestedAutomatically = true;
+    audioState.suppressedByUser = false;
+    startAudioSession({ requestedAutomatically: true });
+  } else {
+    audioState.requestedAutomatically = false;
+    notifyAudioStateChange();
+  }
+}
+
+function handleNoVideoSessions(options = {}) {
+  const force = Boolean(options.force);
+  if (audioState.requestedManually && audioState.keepAliveWithoutVideo) {
+    notifyAudioStateChange();
+    return;
+  }
+  if (!force && activeVideoSessions !== 0 && hasVisibleVideoSession()) {
+    return;
+  }
+  audioState.requestedAutomatically = false;
+  audioState.requestedManually = false;
+  audioState.keepAliveWithoutVideo = false;
+  const audioSession = getAudioSession();
+  if (audioSession) {
+    requestAudioShutdown(audioSession);
+  } else {
+    notifyAudioStateChange();
+  }
+}
+
+function onScrcpyWindowVisibilityChanged(sessionId, visible) {
+  const session = scrcpySessions.get(sessionId);
+  if (!session || !isVideoSession(session)) {
+    return;
+  }
+  const wasVisible = Boolean(session.windowVisible);
+  session.windowVisible = Boolean(visible);
+  session.lastSeenAt = Date.now();
+  if (session.windowVisible) {
+    maybeEnsureAudioForVideo();
+    notifyAudioStateChange();
+    return;
+  }
+  if (wasVisible && !hasVisibleVideoSession()) {
+    handleNoVideoSessions({ force: true });
+  } else {
+    notifyAudioStateChange();
+  }
+}
+
+function onAudioSessionTerminated(session) {
+  if (audioState.sessionId === session.id) {
+    audioState.sessionId = null;
+  }
+  const wasClosing = audioState.closing || session.closing;
+  session.closing = false;
+  if (wasClosing) {
+    audioState.closing = false;
+    audioState.keepAliveWithoutVideo = audioState.requestedManually && audioState.keepAliveWithoutVideo;
+    if (!audioState.keepAliveWithoutVideo) {
+      audioState.requestedManually = false;
+    }
+    audioState.requestedAutomatically = false;
+    notifyAudioStateChange();
+    return;
+  }
+  audioState.closing = false;
+  audioState.suppressedByUser = true;
+  audioState.requestedAutomatically = false;
+  audioState.requestedManually = false;
+  audioState.keepAliveWithoutVideo = false;
+  notifyAudioStateChange();
+}
+
+function onVideoSessionTerminated() {
+  if (activeVideoSessions > 0) {
+    activeVideoSessions -= 1;
+    if (activeVideoSessions < 0) activeVideoSessions = 0;
+  }
+  if (activeVideoSessions === 0) {
+    handleNoVideoSessions();
+  } else {
+    notifyAudioStateChange();
+  }
+}
+
+function launchScrcpyProcess(executable, args = [], metadata = {}) {
+  const finalArgs = Array.isArray(args) ? args : [];
+  const spawnOptions = {
+    cwd: base,
+    stdio: 'ignore'
+  };
+  if (process.platform === 'win32' && metadata && metadata.type === 'audio') {
+    spawnOptions.windowsHide = true;
+  }
+  let child;
+  try {
+    child = spawn(executable, finalArgs, spawnOptions);
+  } catch (error) {
+    console.error('Failed to launch scrcpy:', error);
+    return null;
+  }
+
+  const id = nextScrcpySessionId++;
+  const session = {
+    id,
+    command: [executable, ...finalArgs].join(' '),
+    process: child,
+    type: metadata.type || 'unknown',
+    title: metadata.title || '',
+    package: metadata.package,
+    requestedAutomatically: Boolean(metadata.requestedAutomatically),
+    requestedManually: Boolean(metadata.requestedManually),
+    manualPersistWithoutVideo: Boolean(metadata.manualPersistWithoutVideo),
+    closing: false,
+    windowVisible: Boolean(metadata.windowVisible),
+    lastSeenAt: metadata.lastSeenAt || 0
+  };
+
+  scrcpySessions.set(id, session);
+
+  if (session.type === 'audio') {
+    audioState.sessionId = id;
+    audioState.closing = false;
+  } else if (isVideoSession(session)) {
+    activeVideoSessions += 1;
+    audioState.keepAliveWithoutVideo = false;
+    session.windowVisible = process.platform !== 'win32';
+    session.lastSeenAt = session.windowVisible ? Date.now() : 0;
+    if (process.platform === 'win32') {
+      windowTracker.register(session.id, session.title, (visible) => {
+        onScrcpyWindowVisibilityChanged(session.id, visible);
+      });
+    } else {
+      maybeEnsureAudioForVideo();
+    }
+  }
+
+  const finalize = () => {
+    if (session.finalized) return;
+    session.finalized = true;
+    if (isVideoSession(session)) {
+      windowTracker.unregister(session.id);
+    }
+    scrcpySessions.delete(id);
+    if (session.type === 'audio') {
+      onAudioSessionTerminated(session);
+    } else if (isVideoSession(session)) {
+      onVideoSessionTerminated();
+    }
+    notifyAudioStateChange();
+  };
+
+  child.on('close', finalize);
+  child.on('error', (error) => {
+    console.error(`scrcpy ${session.type || 'session'} error:`, error);
+    finalize();
+  });
+
+  notifyAudioStateChange();
+  return session;
+}
+
+function startAudioSession(options = {}) {
+  const requestedAutomatically = Boolean(options.requestedAutomatically);
+  const requestedManually = Boolean(options.requestedManually);
+  const existing = getAudioSession();
+  if (existing) {
+    audioState.suppressedByUser = false;
+    if (requestedAutomatically) {
+      audioState.requestedAutomatically = true;
+      existing.requestedAutomatically = true;
+    }
+    if (requestedManually) {
+      audioState.requestedManually = true;
+      existing.requestedManually = true;
+      existing.manualPersistWithoutVideo = activeVideoSessions === 0;
+      audioState.keepAliveWithoutVideo = existing.manualPersistWithoutVideo;
+    } else if (activeVideoSessions > 0) {
+      audioState.keepAliveWithoutVideo = false;
+      existing.manualPersistWithoutVideo = false;
+    }
+    audioState.closing = false;
+    existing.closing = false;
+    notifyAudioStateChange();
+    return existing;
+  }
+
+  audioState.suppressedByUser = false;
+  if (requestedAutomatically) {
+    audioState.requestedAutomatically = true;
+  }
+  if (requestedManually) {
+    audioState.requestedManually = true;
+    audioState.keepAliveWithoutVideo = activeVideoSessions === 0;
+  } else if (activeVideoSessions > 0) {
+    audioState.keepAliveWithoutVideo = false;
+  }
+  audioState.closing = false;
+
+  const settings = getGlobalSettings();
+  const bitRate = Number(settings.mirrorBitRate) || DEFAULT_GLOBAL_SETTINGS.mirrorBitRate;
+  const args = ['--no-video', '--no-control'];
+  if (bitRate) args.push(`--video-bit-rate=${bitRate}M`);
+  if (currentDevice) args.push('-s', currentDevice);
+  const windowTitleArgs = buildWindowTitleArgs('scrcpy audio');
+  if (windowTitleArgs.length) {
+    args.push(...windowTitleArgs);
+  }
+
+  const session = launchScrcpyProcess(scrcpyExecutable, args, {
+    type: 'audio',
+    title: 'scrcpy audio',
+    requestedAutomatically: audioState.requestedAutomatically,
+    requestedManually: audioState.requestedManually,
+    manualPersistWithoutVideo: audioState.keepAliveWithoutVideo
+  });
+
+  return session;
+}
+
+function applyGlobalSettings(settings) {
+  if (!settings) return;
+  if (settings.autoStartAudio === false) {
+    audioState.requestedAutomatically = false;
+    if (!audioState.requestedManually && activeVideoSessions > 0) {
+      const audioSession = getAudioSession();
+      if (audioSession) {
+        requestAudioShutdown(audioSession);
+      }
+    }
+  } else if (activeVideoSessions > 0) {
+    maybeEnsureAudioForVideo();
+  }
+  notifyAudioStateChange();
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
