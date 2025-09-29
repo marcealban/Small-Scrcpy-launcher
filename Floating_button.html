@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Android Floating Button</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: transparent;
+        }
+
+        #button-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        #floating-button {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: translate(-100%, -100%);
+            opacity: 0;
+            transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        #floating-button.visible {
+            transform: translate(0, 0);
+            opacity: 1;
+        }
+
+        #floating-button img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+
+    </style>
+</head>
+<body>
+    <div id="button-container">
+        <div id="floating-button">
+            <img src="https://i.ibb.co/ycHfZCNj/Floating-button.png" alt="Android Button" id="button-image">
+        </div>
+    </div>
+
+
+
+    <script>
+        const button = document.getElementById('floating-button');
+        const buttonImage = document.getElementById('button-image');
+        
+        // Configuración de delays
+        const showDelay = 0; // Inmediato
+        const hideDelay = 500; // 500ms
+
+        let isVisible = false;
+        let showTimeout = null;
+        let hideTimeout = null;
+        let imageData = null;
+        let canvas = null;
+        let ctx = null;
+
+        // Cargar datos de píxeles de la imagen para detectar transparencia
+        buttonImage.crossOrigin = "anonymous"; // Permitir CORS
+        buttonImage.onload = function() {
+            canvas = document.createElement('canvas');
+            canvas.width = buttonImage.naturalWidth;
+            canvas.height = buttonImage.naturalHeight;
+            ctx = canvas.getContext('2d');
+            ctx.drawImage(buttonImage, 0, 0);
+            try {
+                imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                console.log('Image data loaded successfully');
+            } catch(e) {
+                console.error('Error loading image data (CORS issue):', e);
+            }
+        };
+
+        // Función para verificar si un píxel es transparente
+        function isPixelTransparent(x, y) {
+            if (!imageData) return true;
+            
+            const rect = buttonImage.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            const imgX = Math.floor(x * scaleX);
+            const imgY = Math.floor(y * scaleY);
+            
+            if (imgX < 0 || imgX >= canvas.width || imgY < 0 || imgY >= canvas.height) {
+                return true;
+            }
+            
+            const index = (imgY * canvas.width + imgX) * 4;
+            const alpha = imageData.data[index + 3];
+            
+            return alpha < 10;
+        }
+
+        // Mostrar el botón
+        function showButton() {
+            clearTimeout(hideTimeout);
+            if (!isVisible) {
+                showTimeout = setTimeout(() => {
+                    button.classList.add('visible');
+                    isVisible = true;
+                }, showDelay);
+            }
+        }
+
+        // Ocultar el botón
+        function hideButton() {
+            clearTimeout(showTimeout);
+            if (isVisible) {
+                hideTimeout = setTimeout(() => {
+                    button.classList.remove('visible');
+                    isVisible = false;
+                }, hideDelay);
+            }
+        }
+
+        // Detectar movimiento del mouse
+        document.addEventListener('mousemove', (e) => {
+            const x = e.clientX;
+            const y = e.clientY;
+            
+            // Verificar si está en la esquina superior izquierda (pixel 0,0)
+            if (x === 0 && y === 0) {
+                showButton();
+                return;
+            }
+            
+            // Si el botón está visible, verificar si el mouse está sobre un píxel no transparente
+            if (isVisible) {
+                const rect = button.getBoundingClientRect();
+                
+                // Verificar si el mouse está dentro del área del botón
+                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+                    const relativeX = x - rect.left;
+                    const relativeY = y - rect.top;
+                    
+                    const transparent = isPixelTransparent(relativeX, relativeY);
+                    console.log(`Mouse en (${relativeX.toFixed(0)}, ${relativeY.toFixed(0)}) - Transparente: ${transparent}`);
+                    
+                    if (!transparent) {
+                        // El mouse está sobre un píxel con color, mantener visible
+                        clearTimeout(hideTimeout);
+                        return;
+                    } else {
+                        // El mouse está sobre un píxel transparente, ocultar
+                        hideButton();
+                        return;
+                    }
+                }
+                // El mouse está fuera del área del botón, ocultar
+                hideButton();
+            }
+        });
+
+        // Click en el botón
+        button.addEventListener('click', () => {
+            // Enviar evento a Electron
+            if (window.electronAPI) {
+                window.electronAPI.floatingButtonClicked();
+            } else {
+                console.log('Floating button clicked!');
+            }
+        });
+    </script>
+</body>
+</html>
