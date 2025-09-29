@@ -1405,9 +1405,13 @@ ipcMain.on('floating-button-set-interactive', (_event, interactive) => {
 ipcMain.on('floating-button-clicked', () => {
   if (!autoHideModeEnabled) return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (autoHideCurrentlyVisible) {
+    mainWindow.webContents.send('auto-hide-command', { type: 'hide' });
+    return;
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  if (!mainWindow.isVisible()) mainWindow.show();
+  if (!mainWindow.isFocused()) mainWindow.focus();
   mainWindow.webContents.send('auto-hide-command', { type: 'show' });
 });
 

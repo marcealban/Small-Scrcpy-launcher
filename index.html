@@ -2784,6 +2784,11 @@ window.addEventListener('DOMContentLoaded', () => {
     launcher.reportAutoHideVisibility(Boolean(visible));
   }
 
+  function forceReflow(element) {
+    if (!element) return;
+    void element.offsetWidth;
+  }
+
   function attachAutoHideTransitionListener() {
     if (!windowElement || autoHideTransitionAttached) return;
     windowElement.addEventListener('transitionend', handleAutoHideTransitionEnd);
@@ -2848,8 +2853,10 @@ window.addEventListener('DOMContentLoaded', () => {
     autoHideVisible = true;
     autoHideAnimationState = 'entering';
     notifyAutoHideVisibility(true);
-    windowElement.classList.add('auto-hide-visible', 'auto-hide-entering');
-    windowElement.classList.remove('auto-hide-exiting');
+    windowElement.classList.remove('auto-hide-visible', 'auto-hide-entering', 'auto-hide-exiting');
+    windowElement.classList.add('auto-hide-entering');
+    forceReflow(windowElement);
+    windowElement.classList.add('auto-hide-visible');
     attachAutoHideTransitionListener();
   }
 
@@ -2880,6 +2887,7 @@ window.addEventListener('DOMContentLoaded', () => {
     autoHideAnimationState = 'exiting';
     windowElement.classList.remove('auto-hide-entering');
     windowElement.classList.add('auto-hide-exiting');
+    forceReflow(windowElement);
     windowElement.classList.remove('auto-hide-visible');
     attachAutoHideTransitionListener();
     if (skipNotify) {
