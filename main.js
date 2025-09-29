@@ -10,8 +10,8 @@ const { pathToFileURL } = require('url');
 
 const pipelineAsync = promisify(pipeline);
 
-const WINDOW_WIDTH = 432;
-const WINDOW_HEIGHT = 648;
+const WINDOW_WIDTH = 416;
+const WINDOW_HEIGHT = 616;
 
 let mainWindow;
 let settingsWindow;
@@ -1204,8 +1204,6 @@ function createWindow() {
     }
   });
   mainWindow.once('ready-to-show', () => {
-    const [x, y] = mainWindow.getPosition();
-    mainWindow.setPosition(x - 7, y - 7);
     mainWindow.show();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
