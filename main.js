@@ -219,9 +219,18 @@ async function fetchLauncherPackageNames(deviceId) {
 }
 
 function run(command, options = {}) {
+  const execOptions = {
+    cwd: base,
+    windowsHide: true,
+    ...options
+  };
+  if (!execOptions.cwd) {
+    execOptions.cwd = base;
+  }
+
   return new Promise((resolve, reject) => {
     console.log(`🔧 Ejecutando (shell): ${command}`);
-    const child = exec(command, { ...options, windowsHide: true }, (error, stdout, stderr) => {
+    const child = exec(command, execOptions, (error, stdout, stderr) => {
       if (error) {
         const message = stderr?.trim() || stdout?.trim() || error.message || `El comando falló: ${command}`;
         const err = new Error(message);
