@@ -4,6 +4,12 @@
 <meta charset="UTF-8" />
 <title>SCRCPY Launcher</title>
 <style>
+  :root {
+    --auto-hide-duration: 250ms;
+    --auto-hide-enter-curve: cubic-bezier(0.1, 0.9, 0.2, 1);
+    --auto-hide-exit-curve: cubic-bezier(0.8, 0, 0.9, 0.1);
+  }
+
   html, body {
     margin: 0;
     background: transparent;
@@ -192,8 +198,49 @@
     padding-bottom: 4px;
   }
   
-  button, input { 
-    -webkit-app-region: no-drag; 
+  button, input {
+    -webkit-app-region: no-drag;
+  }
+
+  body.auto-hide-enabled {
+    padding: 0;
+    -webkit-app-region: no-drag;
+  }
+
+  body.auto-hide-enabled #window {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: auto;
+    bottom: auto;
+    transform: translate3d(0, calc(-100% - 24px), 0);
+    pointer-events: none;
+    transition: border-color 0.3s ease;
+    -webkit-app-region: no-drag;
+  }
+
+  body.auto-hide-enabled #window.auto-hide-ready {
+    will-change: transform;
+  }
+
+  body.auto-hide-enabled #window.auto-hide-visible {
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0);
+  }
+
+  body.auto-hide-enabled #window.auto-hide-entering,
+  body.auto-hide-enabled #window.auto-hide-exiting {
+    transition:
+      transform var(--auto-hide-duration) var(--auto-hide-ease, var(--auto-hide-enter-curve)),
+      border-color 0.3s ease;
+  }
+
+  body.auto-hide-enabled #window.auto-hide-entering {
+    --auto-hide-ease: var(--auto-hide-enter-curve);
+  }
+
+  body.auto-hide-enabled #window.auto-hide-exiting {
+    --auto-hide-ease: var(--auto-hide-exit-curve);
   }
   
   .top-btns {
@@ -2610,7 +2657,10 @@ window.addEventListener('DOMContentLoaded', () => {
   let suppressNextClick = false;
   let suppressClickTimeoutId = null;
 
-  const canMoveWindow = () => typeof launcher !== 'undefined' && typeof launcher.moveWindow === 'function';
+  const canMoveWindow = () =>
+    typeof launcher !== 'undefined' &&
+    typeof launcher.moveWindow === 'function' &&
+    !autoHideEnabled;
 
   function shouldSkipWindowDrag(target) {
     if (!windowElement) return true;
@@ -2700,6 +2750,10 @@ window.addEventListener('DOMContentLoaded', () => {
   let ascending = true;
   let frequentCollapsed = false;
   let autoHideEnabled = false;
+  let autoHideVisible = false;
+  let autoHideAnimationState = 'idle';
+  let autoHideTransitionAttached = false;
+  let lastReportedAutoHideVisibility = null;
   const pendingProcessingPackages = new Set();
   const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
@@ -2718,6 +2772,135 @@ window.addEventListener('DOMContentLoaded', () => {
     delete contextMenu.dataset.pkg;
     delete contextMenu.dataset.name;
   };
+
+  function notifyAutoHideVisibility(visible) {
+    if (typeof launcher === 'undefined' || typeof launcher.reportAutoHideVisibility !== 'function') {
+      return;
+    }
+    if (lastReportedAutoHideVisibility === visible) {
+      return;
+    }
+    lastReportedAutoHideVisibility = visible;
+    launcher.reportAutoHideVisibility(Boolean(visible));
+  }
+
+  function attachAutoHideTransitionListener() {
+    if (!windowElement || autoHideTransitionAttached) return;
+    windowElement.addEventListener('transitionend', handleAutoHideTransitionEnd);
+    autoHideTransitionAttached = true;
+  }
+
+  function detachAutoHideTransitionListener() {
+    if (!windowElement || !autoHideTransitionAttached) return;
+    windowElement.removeEventListener('transitionend', handleAutoHideTransitionEnd);
+    autoHideTransitionAttached = false;
+  }
+
+  function handleAutoHideTransitionEnd(event) {
+    if (!windowElement) return;
+    if (event?.target !== windowElement) return;
+    if (event?.propertyName !== 'transform') return;
+
+    if (autoHideAnimationState === 'entering') {
+      autoHideAnimationState = 'idle';
+      windowElement.classList.remove('auto-hide-entering');
+      detachAutoHideTransitionListener();
+      notifyAutoHideVisibility(true);
+      return;
+    }
+
+    if (autoHideAnimationState === 'exiting') {
+      autoHideAnimationState = 'idle';
+      windowElement.classList.remove('auto-hide-exiting');
+      windowElement.classList.remove('auto-hide-visible');
+      detachAutoHideTransitionListener();
+      notifyAutoHideVisibility(false);
+    }
+  }
+
+  function enterAutoHideMode(_options = {}) {
+    if (!windowElement) return;
+    windowElement.classList.add('auto-hide-ready');
+    windowElement.classList.remove('auto-hide-visible', 'auto-hide-entering', 'auto-hide-exiting');
+    autoHideVisible = false;
+    autoHideAnimationState = 'idle';
+    detachAutoHideTransitionListener();
+    notifyAutoHideVisibility(false);
+  }
+
+  function exitAutoHideMode() {
+    if (windowElement) {
+      windowElement.classList.remove('auto-hide-ready', 'auto-hide-visible', 'auto-hide-entering', 'auto-hide-exiting');
+    }
+    autoHideVisible = false;
+    autoHideAnimationState = 'idle';
+    detachAutoHideTransitionListener();
+    lastReportedAutoHideVisibility = null;
+    notifyAutoHideVisibility(false);
+  }
+
+  function showAutoHideWindow() {
+    if (!autoHideEnabled || !windowElement) return;
+    if (autoHideVisible && autoHideAnimationState !== 'exiting') {
+      notifyAutoHideVisibility(true);
+      return;
+    }
+    autoHideVisible = true;
+    autoHideAnimationState = 'entering';
+    notifyAutoHideVisibility(true);
+    windowElement.classList.add('auto-hide-visible', 'auto-hide-entering');
+    windowElement.classList.remove('auto-hide-exiting');
+    attachAutoHideTransitionListener();
+  }
+
+  function hideAutoHideWindow(options = {}) {
+    if (!autoHideEnabled || !windowElement) return;
+    const immediate = Boolean(options.immediate);
+    const skipNotify = Boolean(options.skipNotify);
+
+    if (immediate) {
+      autoHideVisible = false;
+      autoHideAnimationState = 'idle';
+      windowElement.classList.remove('auto-hide-entering', 'auto-hide-exiting', 'auto-hide-visible');
+      detachAutoHideTransitionListener();
+      if (!skipNotify) {
+        notifyAutoHideVisibility(false);
+      }
+      return;
+    }
+
+    if (!autoHideVisible && autoHideAnimationState !== 'entering') {
+      if (!skipNotify) {
+        notifyAutoHideVisibility(false);
+      }
+      return;
+    }
+
+    autoHideVisible = false;
+    autoHideAnimationState = 'exiting';
+    windowElement.classList.remove('auto-hide-entering');
+    windowElement.classList.add('auto-hide-exiting');
+    windowElement.classList.remove('auto-hide-visible');
+    attachAutoHideTransitionListener();
+    if (skipNotify) {
+      notifyAutoHideVisibility(false);
+    }
+  }
+
+  function syncAutoHideMode(options = {}) {
+    const initial = Boolean(options.initial);
+    if (document.body) {
+      document.body.classList.toggle('auto-hide-enabled', autoHideEnabled);
+    }
+    if (autoHideEnabled) {
+      enterAutoHideMode({ immediate: initial });
+    } else {
+      exitAutoHideMode();
+    }
+    if (typeof launcher !== 'undefined' && typeof launcher.setAutoHideEnabled === 'function') {
+      launcher.setAutoHideEnabled(autoHideEnabled);
+    }
+  }
 
   if (frequentHeader) {
     frequentHeader.addEventListener('click', () => {
@@ -2753,6 +2936,7 @@ window.addEventListener('DOMContentLoaded', () => {
     let offLabelStarted = () => {};
     let offLabelUpdated = () => {};
     let offAudioStateChanged = () => {};
+    let offAutoHideCommand = () => {};
     if (typeof launcher.onScrcpyLifecycleEvent === 'function') {
       const unsubscribe = launcher.onScrcpyLifecycleEvent(handleScrcpyLifecycleEvent);
       if (typeof unsubscribe === 'function') {
@@ -2773,6 +2957,17 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (typeof launcher.onAudioStateChanged === 'function') {
       offAudioStateChanged = launcher.onAudioStateChanged((state) => updateAudioButtonState(state));
+    }
+    if (typeof launcher.onAutoHideCommand === 'function') {
+      offAutoHideCommand = launcher.onAutoHideCommand((payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        const { type, immediate } = payload;
+        if (type === 'show') {
+          showAutoHideWindow();
+        } else if (type === 'hide') {
+          hideAutoHideWindow({ immediate: Boolean(immediate) });
+        }
+      });
     }
     if (typeof launcher.onPackageLabelStarted === 'function') {
       offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
@@ -2847,6 +3042,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (typeof offLabelStarted === 'function') offLabelStarted();
       if (typeof offLabelUpdated === 'function') offLabelUpdated();
       if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
+      if (typeof offAutoHideCommand === 'function') offAutoHideCommand();
     });
   }
 
@@ -2977,6 +3173,7 @@ window.addEventListener('DOMContentLoaded', () => {
       /* noop */
     }
     applyAutoHideUI();
+    syncAutoHideMode();
   }
 
   const LAST_WIFI_STORAGE_KEY = 'lastWifiAddress';
@@ -3013,12 +3210,18 @@ window.addEventListener('DOMContentLoaded', () => {
 
   autoHideEnabled = readAutoHideSetting();
   applyAutoHideUI();
+  syncAutoHideMode({ initial: true });
 
   if (autoHideToggle) {
     autoHideToggle.addEventListener('change', () => {
       persistAutoHideSetting(autoHideToggle.checked);
     });
   }
+
+  window.addEventListener('blur', () => {
+    if (!autoHideEnabled) return;
+    hideAutoHideWindow();
+  });
 
   function applyPendingPackageEvents() {
     if (!Array.isArray(allPackages) || allPackages.length === 0) return;
@@ -3604,9 +3807,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function maybeAutoHideLauncher() {
     if (!autoHideEnabled) return;
-    if (typeof launcher === 'undefined') return;
-    if (typeof launcher.minimize !== 'function') return;
-    launcher.minimize();
+    hideAutoHideWindow();
   }
 
   // Función para lanzar app

@@ -59,6 +59,8 @@ let ongoingScrcpyDownload = null;
 let installedScrcpyInfo = null;
 
 let cachedGlobalSettings = null;
+let autoHideModeEnabled = false;
+let autoHideCurrentlyVisible = false;
 
 async function ensureResourceFile(fileName) {
   if (!fileName) return null;
@@ -1212,6 +1214,12 @@ function createWindow() {
     initializeScrcpyLifecycle();
   });
 
+  mainWindow.on('blur', () => {
+    if (!autoHideModeEnabled) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('auto-hide-command', { type: 'hide' });
+  });
+
   mainWindow.on('closed', () => {
     if (settingsWindow) {
       settingsWindow.close();
@@ -1275,6 +1283,11 @@ function createFloatingButtonWindow() {
   });
 
   floatingButtonWindow.loadFile(path.join(__dirname, 'Floating_button.html'));
+  floatingButtonWindow.webContents.once('did-finish-load', () => {
+    if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+    floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
+    floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+  });
   return floatingButtonWindow;
 }
 
@@ -1390,7 +1403,38 @@ ipcMain.on('floating-button-set-interactive', (_event, interactive) => {
 });
 
 ipcMain.on('floating-button-clicked', () => {
-  console.log('Floating button clicked');
+  if (!autoHideModeEnabled) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  mainWindow.webContents.send('auto-hide-command', { type: 'show' });
+});
+
+ipcMain.handle('set-auto-hide-enabled', (_event, enabled) => {
+  autoHideModeEnabled = Boolean(enabled);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (typeof mainWindow.setMovable === 'function') {
+      mainWindow.setMovable(!autoHideModeEnabled);
+    }
+    if (autoHideModeEnabled) {
+      mainWindow.setPosition(0, 0);
+    }
+  }
+  if (!autoHideModeEnabled) {
+    autoHideCurrentlyVisible = false;
+  }
+  if (floatingButtonWindow && !floatingButtonWindow.isDestroyed()) {
+    floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
+    floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+  }
+  return autoHideModeEnabled;
+});
+
+ipcMain.on('auto-hide-visibility', (_event, visible) => {
+  autoHideCurrentlyVisible = Boolean(visible);
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+  floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
 });
 
 function readPrefs() {

@@ -78,6 +78,8 @@
         let imageData = null;
         let canvas = null;
         let ctx = null;
+        let autoHideEnabled = false;
+        let pinnedByLauncher = false;
 
         buttonImage.addEventListener('load', () => {
             canvas = document.createElement('canvas');
@@ -118,6 +120,17 @@
             }
         }
 
+        function forceHideButton() {
+            clearTimeout(showTimeout);
+            clearTimeout(hideTimeout);
+            showTimeout = null;
+            hideTimeout = null;
+            button.classList.remove('visible');
+            isVisible = false;
+            isHiding = false;
+            setWindowInteractivity(false);
+        }
+
         function applyVisibleState() {
             clearTimeout(showTimeout);
             showTimeout = null;
@@ -128,6 +141,9 @@
         }
 
         function showButton() {
+            if (!autoHideEnabled && !pinnedByLauncher) {
+                return;
+            }
             clearTimeout(hideTimeout);
             hideTimeout = null;
             if (isHiding) {
@@ -147,6 +163,9 @@
         }
 
         function hideButton() {
+            if (pinnedByLauncher) {
+                return;
+            }
             clearTimeout(showTimeout);
             showTimeout = null;
             if (!isVisible || isHiding) {
@@ -179,6 +198,9 @@
         });
 
         document.addEventListener('mousemove', (event) => {
+            if (!autoHideEnabled || pinnedByLauncher) {
+                return;
+            }
             const x = event.clientX;
             const y = event.clientY;
 
@@ -205,6 +227,9 @@
         });
 
         window.addEventListener('mouseout', (event) => {
+            if (!autoHideEnabled || pinnedByLauncher) {
+                return;
+            }
             if (!event.relatedTarget && !event.toElement) {
                 hideButton();
             }
@@ -217,6 +242,34 @@
         });
 
         setWindowInteractivity(false);
+
+        function updateAutoHideEnabled(enabled) {
+            autoHideEnabled = Boolean(enabled);
+            if (!autoHideEnabled) {
+                pinnedByLauncher = false;
+                forceHideButton();
+            }
+        }
+
+        function updatePinnedState(pinned) {
+            pinnedByLauncher = Boolean(pinned);
+            if (pinnedByLauncher) {
+                showButton();
+            } else if (!autoHideEnabled) {
+                forceHideButton();
+            } else {
+                hideButton();
+            }
+        }
+
+        if (window.floatingButton) {
+            if (typeof window.floatingButton.onAutoHideModeChange === 'function') {
+                window.floatingButton.onAutoHideModeChange(updateAutoHideEnabled);
+            }
+            if (typeof window.floatingButton.onAutoHidePinnedChange === 'function') {
+                window.floatingButton.onAutoHidePinnedChange(updatePinnedState);
+            }
+        }
     </script>
 </body>
 </html>
