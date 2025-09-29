@@ -57,7 +57,7 @@
 <body>
     <div id="button-container">
         <div id="floating-button">
-            <img src="https://i.ibb.co/ycHfZCNj/Floating-button.png" alt="Android Button" id="button-image">
+            <img src="./Resources/Floating_button.png" alt="Android Button" id="button-image">
         </div>
     </div>
 
@@ -179,6 +179,13 @@
                     }
                 }
                 // El mouse está fuera del área del botón, ocultar
+                hideButton();
+            }
+        });
+
+        // Si el puntero abandona completamente la ventana, ocultar el botón
+        window.addEventListener('mouseout', (e) => {
+            if (!e.relatedTarget && !e.toElement) {
                 hideButton();
             }
         });
