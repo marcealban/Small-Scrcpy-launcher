@@ -47,14 +47,19 @@
     border-color: rgba(255, 255, 255, 0.25);
   }
   
+  .title-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-right: 4px;
+    -webkit-app-region: drag;
+  }
+
   .window-controls {
-    position: absolute;
-    top: 8px;
-    right: 12px;
     display: flex;
     gap: 8px;
     -webkit-app-region: no-drag;
-    z-index: 2;
   }
 
   .window-control {
@@ -86,6 +91,74 @@
     outline-offset: 2px;
   }
 
+  .auto-hide-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.78);
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+    user-select: none;
+    padding: 4px 8px;
+    border-radius: 8px;
+    transition: background 0.2s ease;
+    position: relative;
+  }
+
+  .auto-hide-toggle:focus-within {
+    outline: 2px solid rgba(255, 255, 255, 0.35);
+    outline-offset: 2px;
+  }
+
+  .auto-hide-toggle:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .auto-hide-toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .toggle-track {
+    position: relative;
+    width: 44px;
+    height: 22px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+
+  .auto-hide-toggle input:checked + .toggle-track {
+    background: rgba(0, 150, 90, 0.75);
+    border-color: rgba(0, 200, 140, 0.9);
+  }
+
+  .auto-hide-toggle input:checked + .toggle-track .toggle-thumb {
+    transform: translateX(22px);
+    background: #fff;
+  }
+
+  .toggle-label {
+    letter-spacing: 0.3px;
+  }
+
   #minimize {
     font-size: 18px;
     padding-bottom: 4px;
@@ -95,10 +168,10 @@
     -webkit-app-region: no-drag; 
   }
   
-  .top-btns { 
-    display: flex; 
-    gap: 10px; 
-    margin-top: 20px;
+  .top-btns {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
     flex-shrink: 0;
   }
   
@@ -1510,9 +1583,18 @@
 </head>
 <body>
 <div id="window">
-  <div class="window-controls">
-    <button type="button" id="minimize" class="window-control" aria-label="Minimizar ventana">–</button>
-    <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
+  <div class="title-bar">
+    <label class="auto-hide-toggle" for="autoHideToggle">
+      <input type="checkbox" id="autoHideToggle" />
+      <span class="toggle-track">
+        <span class="toggle-thumb"></span>
+      </span>
+      <span class="toggle-label">auto ocultar</span>
+    </label>
+    <div class="window-controls">
+      <button type="button" id="minimize" class="window-control" aria-label="Minimizar ventana">–</button>
+      <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
+    </div>
   </div>
   <div id="alertBanner" class="alert-banner" role="alert" aria-live="assertive"></div>
   <div class="top-btns">
