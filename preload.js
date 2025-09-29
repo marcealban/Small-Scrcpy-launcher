@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld('launcher', {
   resetPreferences: (pkg) => ipcRenderer.invoke('reset-preferences', pkg),
   mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
   activateAudio: () => ipcRenderer.invoke('activate-audio'),
+  setAutoHideEnabled: (enabled) => ipcRenderer.invoke('set-auto-hide-enabled', Boolean(enabled)),
+  reportAutoHideVisibility: (visible) => {
+    ipcRenderer.send('auto-hide-visibility', Boolean(visible));
+  },
   openSettings: () => ipcRenderer.invoke('open-settings'),
   openShortcuts: () => ipcRenderer.invoke('open-shortcuts'),
   closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),
@@ -60,5 +64,11 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = (_event, state) => callback(state);
     ipcRenderer.on('audio-state-changed', subscription);
     return () => ipcRenderer.removeListener('audio-state-changed', subscription);
+  },
+  onAutoHideCommand: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, payload) => callback(payload);
+    ipcRenderer.on('auto-hide-command', subscription);
+    return () => ipcRenderer.removeListener('auto-hide-command', subscription);
   }
 });
