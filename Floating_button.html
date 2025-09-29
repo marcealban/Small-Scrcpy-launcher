@@ -68,8 +68,8 @@
         const buttonImage = document.getElementById('button-image');
 
         const showDelay = 0;
-        const hideDelay = 500;
-        const activationZone = 48;
+        const hideDelay = 300;
+        const activationZone = 1;
 
         let isVisible = false;
         let isHiding = false;
@@ -119,6 +119,8 @@
         }
 
         function applyVisibleState() {
+            clearTimeout(showTimeout);
+            showTimeout = null;
             button.classList.add('visible');
             isVisible = true;
             isHiding = false;
@@ -133,10 +135,14 @@
                 return;
             }
             if (!isVisible) {
-                clearTimeout(showTimeout);
-                showTimeout = setTimeout(() => {
+                if (showDelay <= 0) {
                     applyVisibleState();
-                }, showDelay);
+                } else {
+                    clearTimeout(showTimeout);
+                    showTimeout = setTimeout(() => {
+                        applyVisibleState();
+                    }, showDelay);
+                }
             }
         }
 
@@ -146,10 +152,15 @@
             if (!isVisible || isHiding) {
                 return;
             }
-            hideTimeout = setTimeout(() => {
+            if (hideDelay <= 0) {
                 isHiding = true;
                 button.classList.remove('visible');
-            }, hideDelay);
+            } else {
+                hideTimeout = setTimeout(() => {
+                    isHiding = true;
+                    button.classList.remove('visible');
+                }, hideDelay);
+            }
         }
 
         button.addEventListener('transitionend', (event) => {
