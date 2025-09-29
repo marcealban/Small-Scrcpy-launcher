@@ -553,9 +553,9 @@
   #search {
     width: 100%;
     padding: 8px 12px 8px 35px;
-    border-radius: 6px; 
-    border: 1px solid rgba(255, 255, 255, 0.2); 
-    background: rgba(255, 255, 255, 0.1); 
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1);
     color: #fff;
     font-size: 14px;
     outline: none;
@@ -563,6 +563,7 @@
     position: relative;
     box-sizing: border-box;
     flex-shrink: 0;
+    flex: 1;
   }
 
   #search::placeholder {
@@ -578,6 +579,9 @@
   .search-container {
     position: relative;
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .search-icon {
@@ -588,6 +592,30 @@
     color: rgba(255, 255, 255, 0.6);
     font-size: 14px;
     pointer-events: none;
+  }
+
+  .clear-search-btn {
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    -webkit-app-region: no-drag;
+    flex-shrink: 0;
+  }
+
+  .clear-search-btn:hover,
+  .clear-search-btn:focus-visible {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .clear-search-btn:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.35);
+    outline-offset: 2px;
   }
   
   #lists { 
@@ -1468,6 +1496,7 @@
   <div class="search-container">
     <div class="search-icon">🔍</div>
     <input id="search" placeholder="Buscar aplicaciones..." />
+    <button type="button" id="clearSearchBtn" class="clear-search-btn">🧹Limpiar</button>
   </div>
   <div id="lists">
     <div id="frequentSection">
@@ -1774,6 +1803,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const settingsBtn = document.getElementById('settingsBtn');
   const status = document.getElementById('status');
   const search = document.getElementById('search');
+  const clearSearchBtn = document.getElementById('clearSearchBtn');
   const frequentSection = document.getElementById('frequentSection');
   const frequentHeader = document.getElementById('frequentHeader');
   const frequentList = document.getElementById('frequentList');
@@ -3488,6 +3518,15 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   search.addEventListener('input', applySearchFilter);
+
+  if (clearSearchBtn) {
+    clearSearchBtn.addEventListener('click', () => {
+      if (!search) return;
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      search.focus();
+    });
+  }
 
   async function attemptConnect() {
     status.textContent = 'Conectando...';
