@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, screen, Tray, nativeImage } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
@@ -18,6 +18,7 @@ let settingsWindow;
 let shortcutsWindow;
 let floatingButtonWindow;
 let currentDevice = '';
+let tray = null;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
@@ -61,6 +62,92 @@ let installedScrcpyInfo = null;
 let cachedGlobalSettings = null;
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
+
+function destroyTray() {
+  if (tray) {
+    try {
+      tray.destroy();
+    } catch (error) {
+      console.error('No se pudo destruir el icono de bandeja:', error);
+    }
+    tray = null;
+  }
+}
+
+function handleTrayActivation() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  if (!mainWindow.isVisible()) mainWindow.show();
+  if (!mainWindow.isFocused()) mainWindow.focus();
+  if (autoHideModeEnabled) {
+    applyAutoHideState(false, { notifyRenderer: true });
+  }
+}
+
+function ensureTray() {
+  if (tray || !ICON_PATH) return tray;
+  try {
+    const iconImage = nativeImage.createFromPath(ICON_PATH);
+    if (iconImage && !iconImage.isEmpty()) {
+      tray = new Tray(iconImage);
+    } else {
+      tray = new Tray(ICON_PATH);
+    }
+    tray.setToolTip('Scrcpy Launcher');
+    tray.on('click', handleTrayActivation);
+    tray.on('double-click', handleTrayActivation);
+  } catch (error) {
+    console.error('No se pudo crear el icono de bandeja:', error);
+  }
+  return tray;
+}
+
+function applyAutoHideState(enabled, options = {}) {
+  autoHideModeEnabled = Boolean(enabled);
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (typeof mainWindow.setMovable === 'function') {
+      mainWindow.setMovable(!autoHideModeEnabled);
+    }
+    if (typeof mainWindow.setSkipTaskbar === 'function') {
+      try {
+        mainWindow.setSkipTaskbar(autoHideModeEnabled);
+      } catch (error) {
+        console.error('No se pudo actualizar la visibilidad en la barra de tareas:', error);
+      }
+    }
+    if (autoHideModeEnabled) {
+      try {
+        mainWindow.setPosition(0, 0);
+      } catch {
+        /* noop */
+      }
+    }
+  }
+
+  if (!autoHideModeEnabled) {
+    autoHideCurrentlyVisible = false;
+  }
+
+  if (autoHideModeEnabled) {
+    ensureTray();
+  } else {
+    destroyTray();
+  }
+
+  if (floatingButtonWindow && !floatingButtonWindow.isDestroyed()) {
+    floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
+    floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+  }
+
+  updateMainWindowPointerInteractivity();
+
+  if (mainWindow && !mainWindow.isDestroyed() && options.notifyRenderer) {
+    mainWindow.webContents.send('auto-hide-preference-changed', autoHideModeEnabled);
+  }
+
+  return autoHideModeEnabled;
+}
 
 function updateMainWindowPointerInteractivity() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -1396,6 +1483,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+app.on('before-quit', () => {
+  destroyTray();
+});
+
 ipcMain.on('move-window', (event, deltaX, deltaY) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return;
@@ -1426,24 +1517,7 @@ ipcMain.on('floating-button-clicked', () => {
 });
 
 ipcMain.handle('set-auto-hide-enabled', (_event, enabled) => {
-  autoHideModeEnabled = Boolean(enabled);
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (typeof mainWindow.setMovable === 'function') {
-      mainWindow.setMovable(!autoHideModeEnabled);
-    }
-    if (autoHideModeEnabled) {
-      mainWindow.setPosition(0, 0);
-    }
-  }
-  if (!autoHideModeEnabled) {
-    autoHideCurrentlyVisible = false;
-  }
-  if (floatingButtonWindow && !floatingButtonWindow.isDestroyed()) {
-    floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
-    floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
-  }
-  updateMainWindowPointerInteractivity();
-  return autoHideModeEnabled;
+  return applyAutoHideState(enabled, { notifyRenderer: false });
 });
 
 ipcMain.on('auto-hide-visibility', (_event, visible) => {
