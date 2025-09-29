@@ -117,12 +117,19 @@
         }
 
         // Mostrar el botón
+        function setWindowInteractivity(enabled) {
+            if (window.floatingButton && typeof window.floatingButton.setInteractivity === 'function') {
+                window.floatingButton.setInteractivity(enabled);
+            }
+        }
+
         function showButton() {
             clearTimeout(hideTimeout);
             if (!isVisible) {
                 showTimeout = setTimeout(() => {
                     button.classList.add('visible');
                     isVisible = true;
+                    setWindowInteractivity(true);
                 }, showDelay);
             }
         }
@@ -134,6 +141,7 @@
                 hideTimeout = setTimeout(() => {
                     button.classList.remove('visible');
                     isVisible = false;
+                    setWindowInteractivity(false);
                 }, hideDelay);
             }
         }
@@ -179,12 +187,14 @@
         // Click en el botón
         button.addEventListener('click', () => {
             // Enviar evento a Electron
-            if (window.electronAPI) {
-                window.electronAPI.floatingButtonClicked();
+            if (window.floatingButton && typeof window.floatingButton.notifyClick === 'function') {
+                window.floatingButton.notifyClick();
             } else {
                 console.log('Floating button clicked!');
             }
         });
+
+        setWindowInteractivity(false);
     </script>
 </body>
 </html>

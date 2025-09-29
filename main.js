@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, screen } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
@@ -16,6 +16,7 @@ const WINDOW_HEIGHT = 648;
 let mainWindow;
 let settingsWindow;
 let shortcutsWindow;
+let floatingButtonWindow;
 let currentDevice = '';
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
@@ -1222,8 +1223,61 @@ function createWindow() {
       shortcutsWindow.close();
       shortcutsWindow = null;
     }
+    if (floatingButtonWindow) {
+      floatingButtonWindow.close();
+      floatingButtonWindow = null;
+    }
     mainWindow = null;
   });
+}
+
+function createFloatingButtonWindow() {
+  if (floatingButtonWindow) return floatingButtonWindow;
+
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const displayHeight = primaryDisplay?.bounds?.height || WINDOW_HEIGHT;
+  const buttonSize = Math.min(Math.round(displayHeight * 0.0444), 214);
+
+  floatingButtonWindow = new BrowserWindow({
+    width: buttonSize,
+    height: buttonSize,
+    x: 0,
+    y: 0,
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    focusable: false,
+    alwaysOnTop: true,
+    show: false,
+    icon: ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, 'floating-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  floatingButtonWindow.setAlwaysOnTop(true, 'screen-saver');
+  floatingButtonWindow.setIgnoreMouseEvents(true, { forward: true });
+
+  floatingButtonWindow.once('ready-to-show', () => {
+    if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+    floatingButtonWindow.showInactive();
+  });
+
+  floatingButtonWindow.on('closed', () => {
+    floatingButtonWindow = null;
+  });
+
+  floatingButtonWindow.loadFile(path.join(__dirname, 'Floating_button.html'));
+  return floatingButtonWindow;
 }
 
 function createSettingsWindow() {
@@ -1314,6 +1368,7 @@ app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   await ensureAapt2Available();
   createWindow();
+  createFloatingButtonWindow();
 });
 
 app.on('window-all-closed', () => {
@@ -1328,6 +1383,16 @@ ipcMain.on('move-window', (event, deltaX, deltaY) => {
   const nextX = Math.round(x + deltaX);
   const nextY = Math.round(y + deltaY);
   win.setPosition(nextX, nextY);
+});
+
+ipcMain.on('floating-button-set-interactive', (_event, interactive) => {
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+  const shouldIgnore = !interactive;
+  floatingButtonWindow.setIgnoreMouseEvents(shouldIgnore, { forward: true });
+});
+
+ipcMain.on('floating-button-clicked', () => {
+  console.log('Floating button clicked');
 });
 
 function readPrefs() {
