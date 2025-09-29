@@ -62,6 +62,16 @@ let cachedGlobalSettings = null;
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
 
+function updateMainWindowPointerInteractivity() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const shouldIgnore = autoHideModeEnabled && !autoHideCurrentlyVisible;
+  try {
+    mainWindow.setIgnoreMouseEvents(shouldIgnore, { forward: true });
+  } catch (error) {
+    console.error('No se pudo actualizar la interactividad de la ventana principal:', error);
+  }
+}
+
 async function ensureResourceFile(fileName) {
   if (!fileName) return null;
   const targetPath = path.join(base, fileName);
@@ -1432,11 +1442,13 @@ ipcMain.handle('set-auto-hide-enabled', (_event, enabled) => {
     floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
     floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
   }
+  updateMainWindowPointerInteractivity();
   return autoHideModeEnabled;
 });
 
 ipcMain.on('auto-hide-visibility', (_event, visible) => {
   autoHideCurrentlyVisible = Boolean(visible);
+  updateMainWindowPointerInteractivity();
   if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
   floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
 });
