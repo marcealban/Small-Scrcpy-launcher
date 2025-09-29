@@ -6,8 +6,10 @@
 <style>
   :root {
     --auto-hide-duration: 250ms;
-    --auto-hide-enter-curve: cubic-bezier(0.1, 0.9, 0.2, 1);
-    --auto-hide-exit-curve: cubic-bezier(0.8, 0, 0.9, 0.1);
+    /* Accelerate through the first stretch of the animation and slow down near the end */
+    --auto-hide-enter-curve: cubic-bezier(0.12, 0.9, 0.32, 1);
+    /* Start gently and speed up towards the end for the hide animation */
+    --auto-hide-exit-curve: cubic-bezier(0.7, 0, 0.9, 0.35);
   }
 
   html, body {

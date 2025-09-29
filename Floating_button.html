@@ -27,6 +27,14 @@
             pointer-events: none;
         }
 
+        :root {
+            --floating-transition-duration: 220ms;
+            /* Match the launcher menu: fast entrance followed by a gentle settle */
+            --floating-enter-curve: cubic-bezier(0.12, 0.9, 0.32, 1);
+            /* Slow start that accelerates to finish hiding quickly */
+            --floating-exit-curve: cubic-bezier(0.7, 0, 0.9, 0.35);
+        }
+
         #floating-button {
             position: absolute;
             top: 0;
@@ -35,13 +43,16 @@
             height: 100%;
             transform: translate(-100%, -100%);
             opacity: 0;
-            transition: transform 0.2s ease-out, opacity 0.2s ease-out;
+            transition-property: transform, opacity;
+            transition-duration: var(--floating-transition-duration), var(--floating-transition-duration);
+            transition-timing-function: var(--floating-exit-curve), var(--floating-exit-curve);
             pointer-events: auto;
         }
 
         #floating-button.visible {
             transform: translate(0, 0);
             opacity: 1;
+            transition-timing-function: var(--floating-enter-curve), var(--floating-enter-curve);
         }
 
         #floating-button img {
