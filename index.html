@@ -12,7 +12,7 @@
 
   body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    padding: 8px;
+    padding: 6px;
     width: 416px;
     height: 616px;
     overflow: hidden;
@@ -25,7 +25,7 @@
     position: relative;
     width: 400px;
     height: 600px;
-    padding: 20px;
+    padding: 14px 18px 18px;
     background: rgba(32, 32, 32, 0.95);
     backdrop-filter: blur(20px);
     color: #fff;
@@ -51,36 +51,120 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
-    margin-bottom: 12px;
-    padding-right: 4px;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding-right: 2px;
     -webkit-app-region: drag;
   }
 
   .title-spacer {
     flex: 1;
-    height: 30px;
+    height: 20px;
   }
 
   .title-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     -webkit-app-region: no-drag;
+  }
+
+  .auto-hide-container {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.72);
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s ease, color 0.2s ease;
+    -webkit-app-region: no-drag;
+  }
+
+  .auto-hide-container:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+
+  .auto-hide-container.active {
+    background: rgba(0, 120, 212, 0.2);
+    color: #fff;
+  }
+
+  .auto-hide-label {
+    letter-spacing: 0.2px;
+  }
+
+  .auto-hide-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .auto-hide-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+
+  .auto-hide-slider {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background 0.2s ease;
+    position: relative;
+  }
+
+  .auto-hide-slider::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    transition: transform 0.2s ease, background 0.2s ease;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  }
+
+  .auto-hide-input:checked + .auto-hide-slider {
+    background: rgba(0, 120, 212, 0.65);
+  }
+
+  .auto-hide-input:checked + .auto-hide-slider::after {
+    transform: translateX(16px);
+    background: #fff;
+  }
+
+  .auto-hide-input:focus-visible + .auto-hide-slider {
+    outline: 2px solid rgba(255, 255, 255, 0.35);
+    outline-offset: 3px;
   }
 
   .window-controls {
     display: flex;
-    gap: 8px;
+    gap: 6px;
   }
 
   .window-control {
     cursor: pointer;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.78);
-    font-size: 16px;
-    width: 30px;
-    height: 30px;
+    font-size: 15px;
+    width: 28px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1530,6 +1614,13 @@
     <div class="title-bar">
       <div class="title-spacer"></div>
       <div class="title-actions">
+        <label class="auto-hide-container" for="autoHideToggle">
+          <span class="auto-hide-label" id="autoHideLabel">Auto ocultar</span>
+          <span class="auto-hide-switch">
+            <input type="checkbox" id="autoHideToggle" class="auto-hide-input" role="switch" aria-checked="false" aria-labelledby="autoHideLabel">
+            <span class="auto-hide-slider" aria-hidden="true"></span>
+          </span>
+        </label>
         <div class="window-controls">
           <button type="button" id="minimize" class="window-control" aria-label="Minimizar ventana">–</button>
           <button type="button" id="close" class="window-control" aria-label="Cerrar ventana">✖</button>
@@ -1850,6 +1941,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const mirrorBtn = document.getElementById('mirrorBtn');
   const audioBtn = document.getElementById('audioBtn');
   const connectBtn = document.getElementById('connectBtn');
+  const autoHideToggle = document.getElementById('autoHideToggle');
   const settingsBtn = document.getElementById('settingsBtn');
   const status = document.getElementById('status');
   const search = document.getElementById('search');
@@ -2607,6 +2699,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let allPackages = [];
   let ascending = true;
   let frequentCollapsed = false;
+  let autoHideEnabled = false;
   const pendingProcessingPackages = new Set();
   const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
@@ -2639,7 +2732,10 @@ window.addEventListener('DOMContentLoaded', () => {
       minimizeBtn.addEventListener('click', () => launcher.minimize());
     }
     closeBtn.addEventListener('click', () => launcher.close());
-    mirrorBtn.addEventListener('click', () => launcher.mirrorScreen());
+    mirrorBtn.addEventListener('click', () => {
+      launcher.mirrorScreen();
+      maybeAutoHideLauncher();
+    });
     if (audioBtn) {
       audioBtn.addEventListener('click', () => {
         if (!launcher || typeof launcher.activateAudio !== 'function') return;
@@ -2853,6 +2949,36 @@ window.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem('appCounts', JSON.stringify(c));
   }
 
+  const AUTO_HIDE_STORAGE_KEY = 'autoHideLauncher';
+
+  function readAutoHideSetting() {
+    try {
+      return JSON.parse(localStorage.getItem(AUTO_HIDE_STORAGE_KEY) || 'false') === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function applyAutoHideUI() {
+    if (!autoHideToggle) return;
+    autoHideToggle.checked = autoHideEnabled;
+    autoHideToggle.setAttribute('aria-checked', autoHideEnabled ? 'true' : 'false');
+    const container = autoHideToggle.closest('.auto-hide-container');
+    if (container) {
+      container.classList.toggle('active', autoHideEnabled);
+    }
+  }
+
+  function persistAutoHideSetting(enabled) {
+    autoHideEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem(AUTO_HIDE_STORAGE_KEY, JSON.stringify(autoHideEnabled));
+    } catch {
+      /* noop */
+    }
+    applyAutoHideUI();
+  }
+
   const LAST_WIFI_STORAGE_KEY = 'lastWifiAddress';
 
   function getStoredWifiAddress() {
@@ -2884,6 +3010,15 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   applyStoredWifiAddress();
+
+  autoHideEnabled = readAutoHideSetting();
+  applyAutoHideUI();
+
+  if (autoHideToggle) {
+    autoHideToggle.addEventListener('change', () => {
+      persistAutoHideSetting(autoHideToggle.checked);
+    });
+  }
 
   function applyPendingPackageEvents() {
     if (!Array.isArray(allPackages) || allPackages.length === 0) return;
@@ -3467,6 +3602,13 @@ window.addEventListener('DOMContentLoaded', () => {
     return packageName;
   }
 
+  function maybeAutoHideLauncher() {
+    if (!autoHideEnabled) return;
+    if (typeof launcher === 'undefined') return;
+    if (typeof launcher.minimize !== 'function') return;
+    launcher.minimize();
+  }
+
   // Función para lanzar app
   function launchApp(packageName, config = {}) {
     console.log('Launching app:', packageName, config);
@@ -3487,6 +3629,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (typeof launcher !== 'undefined') {
       launcher.launchApp(packageName, payload);
+      maybeAutoHideLauncher();
     }
 
     status.textContent = `Abriendo ${finalAppName || packageName}...`;
