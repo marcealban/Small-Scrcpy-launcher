@@ -3748,7 +3748,26 @@ window.addEventListener('DOMContentLoaded', () => {
     renderLists(allPackages);
   });
 
+  function openFirstSearchResult() {
+    if (!allList) return;
+    const items = Array.from(allList.querySelectorAll('li.app-item'));
+    const firstVisible = items.find(item => item.style.display !== 'none');
+    if (!firstVisible) return;
+    const clickable = firstVisible.querySelector('.app-item-content');
+    if (clickable) {
+      clickable.click();
+    }
+  }
+
   search.addEventListener('input', applySearchFilter);
+
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    const hasTerm = Boolean(search.value && search.value.trim());
+    if (!hasTerm) return;
+    event.preventDefault();
+    openFirstSearchResult();
+  });
 
   if (clearSearchBtn) {
     clearSearchBtn.addEventListener('click', () => {
