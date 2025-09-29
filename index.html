@@ -618,7 +618,7 @@
     outline-offset: 2px;
   }
   
-  #lists { 
+  #lists {
     flex: 1;
     background: rgba(255, 255, 255, 0.05);
     border-radius: 8px;
@@ -627,6 +627,7 @@
     overflow-y: auto;
     margin: 0;
     min-height: 0;
+    -webkit-app-region: no-drag;
   }
   
   .section-header {
@@ -3204,6 +3205,8 @@ window.addEventListener('DOMContentLoaded', () => {
     li.className = 'app-item';
     li.setAttribute('data-package', pkg);
     li.dataset.search = `${displayName} ${pkg}`.toLowerCase();
+    li.dataset.displayName = (displayName || '').toLowerCase();
+    li.dataset.packageName = (pkg || '').toLowerCase();
 
     const content = document.createElement('div');
     content.className = 'app-item-content';
@@ -3494,8 +3497,10 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     allList.innerHTML = '';
-    sorted.forEach(app => {
-      allList.appendChild(createItem(app));
+    sorted.forEach((app, index) => {
+      const item = createItem(app);
+      item.dataset.order = String(index);
+      allList.appendChild(item);
     });
 
     applySearchFilter();
@@ -3503,11 +3508,45 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function applySearchFilter() {
     const term = (search.value || '').trim().toLowerCase();
-    const items = allList.querySelectorAll('li');
-    items.forEach(item => {
-      const text = item.dataset.search || item.textContent.toLowerCase();
-      item.style.display = term ? (text.includes(term) ? 'flex' : 'none') : 'flex';
+    const items = Array.from(allList.querySelectorAll('li'));
+    const itemsByOriginalOrder = items.sort((a, b) => {
+      const orderA = Number(a.dataset.order || 0);
+      const orderB = Number(b.dataset.order || 0);
+      return orderA - orderB;
     });
+
+    if (!term) {
+      itemsByOriginalOrder.forEach(item => {
+        item.style.display = 'flex';
+        allList.appendChild(item);
+      });
+      updateFrequentSectionDisplay();
+      return;
+    }
+
+    const friendlyMatches = [];
+    const packageMatches = [];
+
+    itemsByOriginalOrder.forEach(item => {
+      const displayName = item.dataset.displayName || '';
+      const packageName = item.dataset.packageName || item.getAttribute('data-package') || '';
+      const matchesDisplay = displayName.includes(term);
+      const matchesPackage = !matchesDisplay && packageName.includes(term);
+
+      if (matchesDisplay) {
+        friendlyMatches.push(item);
+      } else if (matchesPackage) {
+        packageMatches.push(item);
+      }
+
+      item.style.display = matchesDisplay || matchesPackage ? 'flex' : 'none';
+    });
+
+    const orderedMatches = friendlyMatches.concat(packageMatches);
+    orderedMatches.forEach(item => {
+      allList.appendChild(item);
+    });
+
     updateFrequentSectionDisplay();
   }
 
