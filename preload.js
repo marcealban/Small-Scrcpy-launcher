@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('launcher', {
   reportAutoHideVisibility: (visible) => {
     ipcRenderer.send('auto-hide-visibility', Boolean(visible));
   },
+  onAutoHidePreferenceChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, enabled) => callback(Boolean(enabled));
+    ipcRenderer.on('auto-hide-preference-changed', subscription);
+    return () => ipcRenderer.removeListener('auto-hide-preference-changed', subscription);
+  },
   openSettings: () => ipcRenderer.invoke('open-settings'),
   openShortcuts: () => ipcRenderer.invoke('open-shortcuts'),
   closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),

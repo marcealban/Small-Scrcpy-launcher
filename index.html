@@ -2947,6 +2947,7 @@ window.addEventListener('DOMContentLoaded', () => {
     let offLabelUpdated = () => {};
     let offAudioStateChanged = () => {};
     let offAutoHideCommand = () => {};
+    let offAutoHidePreferenceChanged = () => {};
     if (typeof launcher.onScrcpyLifecycleEvent === 'function') {
       const unsubscribe = launcher.onScrcpyLifecycleEvent(handleScrcpyLifecycleEvent);
       if (typeof unsubscribe === 'function') {
@@ -2977,6 +2978,13 @@ window.addEventListener('DOMContentLoaded', () => {
         } else if (type === 'hide') {
           hideAutoHideWindow({ immediate: Boolean(immediate) });
         }
+      });
+    }
+    if (typeof launcher.onAutoHidePreferenceChanged === 'function') {
+      offAutoHidePreferenceChanged = launcher.onAutoHidePreferenceChanged((enabled) => {
+        const nextValue = Boolean(enabled);
+        if (autoHideEnabled === nextValue) return;
+        persistAutoHideSetting(nextValue);
       });
     }
     if (typeof launcher.onPackageLabelStarted === 'function') {
@@ -3053,6 +3061,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (typeof offLabelUpdated === 'function') offLabelUpdated();
       if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
       if (typeof offAutoHideCommand === 'function') offAutoHideCommand();
+      if (typeof offAutoHidePreferenceChanged === 'function') offAutoHidePreferenceChanged();
     });
   }
 
