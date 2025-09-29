@@ -1654,9 +1654,10 @@ async function extractLabelForPackage(pkg) {
 function parseLabelFromDump(output) {
   if (!output) return null;
   const lines = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const esLine = lines.find(line => line.startsWith("application-label-es:'"));
-  const genericLine = lines.find(line => line.startsWith("application-label:'"));
-  const line = esLine || genericLine;
+  const spanishLine = lines.find((line) => /^application-label-es(?:[-_][\w-]+)?:'/.test(line));
+  const genericLine = lines.find((line) => line.startsWith("application-label:'"));
+  const anyLocaleLine = lines.find((line) => /^application-label-[\w-]+:'/.test(line));
+  const line = spanishLine || genericLine || anyLocaleLine;
   if (!line) return null;
   const match = line.match(/:'((?:\\'|[^'])*)'/);
   if (!match) return null;
