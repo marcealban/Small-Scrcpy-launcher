@@ -3683,7 +3683,55 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!autoHideEnabled) return;
       showAutoHideWindow();
     };
-    if (typeof window.requestAnimationFrame === 'function') {
+    if (
+      typeof launcher !== 'undefined' &&
+      typeof launcher.requestInitialAutoHideReveal === 'function' &&
+      typeof launcher.onInitialAutoHideRevealReady === 'function'
+    ) {
+      let revealTriggered = false;
+      let unsubscribeInitialReveal = () => {};
+      let fallbackTimer = null;
+
+      const triggerReveal = () => {
+        if (revealTriggered) return;
+        revealTriggered = true;
+        if (typeof unsubscribeInitialReveal === 'function') {
+          unsubscribeInitialReveal();
+        }
+        if (fallbackTimer) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        revealAutoHideWindow();
+      };
+
+      unsubscribeInitialReveal = launcher.onInitialAutoHideRevealReady(() => {
+        triggerReveal();
+      });
+
+      fallbackTimer = setTimeout(triggerReveal, 700);
+
+      const handleRequestResult = (handled) => {
+        if (handled !== true) {
+          triggerReveal();
+        }
+      };
+
+      const handleRequestError = () => {
+        triggerReveal();
+      };
+
+      try {
+        const result = launcher.requestInitialAutoHideReveal();
+        if (result && typeof result.then === 'function') {
+          result.then(handleRequestResult).catch(handleRequestError);
+        } else {
+          handleRequestResult(Boolean(result));
+        }
+      } catch {
+        handleRequestError();
+      }
+    } else if (typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(revealAutoHideWindow);
     } else {
       setTimeout(revealAutoHideWindow, 0);
