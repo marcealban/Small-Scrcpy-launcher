@@ -29,6 +29,7 @@ let shortcutsWindow;
 let floatingButtonWindow;
 let currentDevice = '';
 let tray = null;
+let splashWindow = null;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
@@ -1392,6 +1393,48 @@ function applyGlobalSettings(settings) {
   notifyAudioStateChange();
 }
 
+function closeSplashIfVisible() {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  splashWindow.close();
+  splashWindow = null;
+}
+
+function createSplashWindow() {
+  if (splashWindow) return splashWindow;
+
+  splashWindow = new BrowserWindow({
+    width: 400,
+    height: 400,
+    frame: false,
+    resizable: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    show: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    icon: ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  splashWindow.once('ready-to-show', () => {
+    if (!splashWindow || splashWindow.isDestroyed()) return;
+    splashWindow.center();
+    splashWindow.show();
+  });
+
+  splashWindow.on('closed', () => {
+    splashWindow = null;
+  });
+
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+
+  return splashWindow;
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
@@ -1410,6 +1453,7 @@ function createWindow() {
   });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    closeSplashIfVisible();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
@@ -1437,6 +1481,7 @@ function createWindow() {
       floatingButtonWindow.close();
       floatingButtonWindow = null;
     }
+    closeSplashIfVisible();
     mainWindow = null;
   });
 }
@@ -1588,6 +1633,7 @@ function createShortcutsWindow() {
 app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   await ensureAapt2Available();
+  createSplashWindow();
   createWindow();
   createFloatingButtonWindow();
   broadcastThemeUpdate();
@@ -1599,6 +1645,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   destroyTray();
+  closeSplashIfVisible();
 });
 
 ipcMain.on('move-window', (event, deltaX, deltaY) => {
