@@ -3672,8 +3672,21 @@ window.addEventListener('DOMContentLoaded', () => {
   applyStoredWifiAddress();
 
   autoHideEnabled = readAutoHideSetting();
+  const shouldRevealAutoHideOnInit = autoHideEnabled;
   applyAutoHideUI();
   syncAutoHideMode({ initial: true });
+
+  if (shouldRevealAutoHideOnInit) {
+    const revealAutoHideWindow = () => {
+      if (!autoHideEnabled) return;
+      showAutoHideWindow();
+    };
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(revealAutoHideWindow);
+    } else {
+      setTimeout(revealAutoHideWindow, 0);
+    }
+  }
 
   if (autoHideToggle) {
     autoHideToggle.addEventListener('change', () => {
