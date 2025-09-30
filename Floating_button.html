@@ -80,12 +80,7 @@
 
         const showDelay = 0;
         const hideDelay = 300;
-        let activationZone = 24;
-
-        const cornerActivationAreaSize = 3;
-        // Center the activation area on the top-left screen pixel so one column and
-        // one row extend outside the visible monitor bounds.
-        const cornerActivationOffset = Math.floor(cornerActivationAreaSize / 2);
+        const topLeftActivationAreaSize = 2;
 
         let isVisible = false;
         let isHiding = false;
@@ -96,16 +91,6 @@
         let ctx = null;
         let autoHideEnabled = false;
         let pinnedByLauncher = false;
-
-        function updateActivationZone() {
-            const rect = button.getBoundingClientRect();
-            if (!rect.width || !rect.height) {
-                activationZone = 24;
-                return;
-            }
-            const reference = Math.min(rect.width, rect.height);
-            activationZone = Math.max(24, Math.round(reference * 0.55));
-        }
 
         buttonImage.addEventListener('load', () => {
             canvas = document.createElement('canvas');
@@ -118,10 +103,17 @@
             } catch (error) {
                 imageData = null;
             }
-            updateActivationZone();
         });
 
-        window.addEventListener('resize', updateActivationZone);
+        function getWindowScreenPosition() {
+            const left = typeof window.screenX === 'number'
+                ? window.screenX
+                : (typeof window.screenLeft === 'number' ? window.screenLeft : 0);
+            const top = typeof window.screenY === 'number'
+                ? window.screenY
+                : (typeof window.screenTop === 'number' ? window.screenTop : 0);
+            return { left, top };
+        }
 
         function isPixelTransparent(x, y) {
             if (!imageData) return true;
@@ -232,19 +224,20 @@
             }
             const x = event.clientX;
             const y = event.clientY;
+            const screenX = typeof event.screenX === 'number' ? event.screenX : x;
+            const screenY = typeof event.screenY === 'number' ? event.screenY : y;
 
-            const isWithinCornerActivationArea =
-                x >= -cornerActivationOffset &&
-                x <= cornerActivationOffset &&
-                y >= -cornerActivationOffset &&
-                y <= cornerActivationOffset;
+            const { left: windowScreenLeft, top: windowScreenTop } = getWindowScreenPosition();
+            const activationAreaLeft = windowScreenLeft + 1;
+            const activationAreaTop = windowScreenTop + 1;
 
-            if (isWithinCornerActivationArea) {
-                showButton();
-                return;
-            }
+            const isWithinTopLeftActivationArea =
+                screenX >= activationAreaLeft &&
+                screenX < activationAreaLeft + topLeftActivationAreaSize &&
+                screenY >= activationAreaTop &&
+                screenY < activationAreaTop + topLeftActivationAreaSize;
 
-            if (x <= activationZone && y <= activationZone) {
+            if (isWithinTopLeftActivationArea) {
                 showButton();
                 return;
             }
