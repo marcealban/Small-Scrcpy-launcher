@@ -5,6 +5,7 @@ const {
   shell,
   screen,
   Tray,
+  Menu,
   nativeImage,
   nativeTheme,
   systemPreferences
@@ -29,6 +30,7 @@ let shortcutsWindow;
 let floatingButtonWindow;
 let currentDevice = '';
 let tray = null;
+let isAppQuitting = false;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
@@ -179,10 +181,45 @@ function handleTrayActivation() {
   if (autoHideModeEnabled) {
     applyAutoHideState(false, { notifyRenderer: true });
   }
+  ensureFloatingButtonHierarchy();
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  try {
+    const menu = Menu.buildFromTemplate([
+      {
+        label: 'Configuración',
+        click: () => {
+          createSettingsWindow();
+        }
+      },
+      {
+        label: 'Atajos de teclado',
+        click: () => {
+          createShortcutsWindow();
+        }
+      },
+      { type: 'separator' },
+      {
+        label: 'Salir',
+        click: () => {
+          initiateAppQuit();
+        }
+      }
+    ]);
+    tray.setContextMenu(menu);
+  } catch (error) {
+    console.error('No se pudo actualizar el menú de la bandeja:', error);
+  }
 }
 
 function ensureTray() {
-  if (tray || !ICON_PATH) return tray;
+  if (tray) {
+    updateTrayMenu();
+    return tray;
+  }
+  if (!ICON_PATH) return tray;
   try {
     const iconImage = nativeImage.createFromPath(ICON_PATH);
     if (iconImage && !iconImage.isEmpty()) {
@@ -193,10 +230,51 @@ function ensureTray() {
     tray.setToolTip('Scrcpy Launcher');
     tray.on('click', handleTrayActivation);
     tray.on('double-click', handleTrayActivation);
+    updateTrayMenu();
   } catch (error) {
     console.error('No se pudo crear el icono de bandeja:', error);
   }
   return tray;
+}
+
+function ensureFloatingButtonHierarchy() {
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+  try {
+    floatingButtonWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (typeof floatingButtonWindow.setVisibleOnAllWorkspaces === 'function') {
+      floatingButtonWindow.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true
+      });
+    }
+    if (typeof floatingButtonWindow.moveTop === 'function') {
+      floatingButtonWindow.moveTop();
+    }
+  } catch (error) {
+    console.error('No se pudo asegurar la jerarquía del botón flotante:', error);
+  }
+}
+
+function initiateAppQuit() {
+  if (isAppQuitting) return;
+  isAppQuitting = true;
+  try {
+    app.quit();
+  } catch (error) {
+    console.error('No se pudo cerrar la aplicación desde la bandeja:', error);
+  }
+}
+
+function requestAutoHideHide(options = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const payload = {
+    type: 'hide',
+    immediate: Boolean(options.immediate)
+  };
+  try {
+    mainWindow.webContents.send('auto-hide-command', payload);
+  } catch (error) {
+    console.error('No se pudo enviar la orden de auto ocultamiento:', error);
+  }
 }
 
 function applyAutoHideState(enabled, options = {}) {
@@ -236,6 +314,8 @@ function applyAutoHideState(enabled, options = {}) {
     floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
     floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
   }
+
+  ensureFloatingButtonHierarchy();
 
   updateMainWindowPointerInteractivity();
 
@@ -1410,6 +1490,7 @@ function createWindow() {
   });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    ensureFloatingButtonHierarchy();
   });
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
@@ -1418,10 +1499,30 @@ function createWindow() {
     broadcastThemeUpdate();
   });
 
+  mainWindow.on('show', ensureFloatingButtonHierarchy);
+  mainWindow.on('focus', ensureFloatingButtonHierarchy);
+
   mainWindow.on('blur', () => {
     if (!autoHideModeEnabled) return;
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.webContents.send('auto-hide-command', { type: 'hide' });
+    requestAutoHideHide();
+  });
+
+  mainWindow.on('close', event => {
+    if (isAppQuitting) {
+      return;
+    }
+    if (autoHideModeEnabled) {
+      event.preventDefault();
+      requestAutoHideHide();
+      try {
+        mainWindow.hide();
+      } catch {
+        /* noop */
+      }
+      return;
+    }
+    isAppQuitting = true;
   });
 
   mainWindow.on('closed', () => {
@@ -1479,10 +1580,12 @@ function createFloatingButtonWindow() {
 
   floatingButtonWindow.setAlwaysOnTop(true, 'screen-saver');
   floatingButtonWindow.setIgnoreMouseEvents(true, { forward: true });
+  ensureFloatingButtonHierarchy();
 
   floatingButtonWindow.once('ready-to-show', () => {
     if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
     floatingButtonWindow.showInactive();
+    ensureFloatingButtonHierarchy();
   });
 
   floatingButtonWindow.on('closed', () => {
@@ -1494,6 +1597,7 @@ function createFloatingButtonWindow() {
     if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
     floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
     floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+    ensureFloatingButtonHierarchy();
   });
   return floatingButtonWindow;
 }
@@ -1601,6 +1705,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  isAppQuitting = true;
   destroyTray();
 });
 
@@ -1618,13 +1723,16 @@ ipcMain.on('floating-button-set-interactive', (_event, interactive) => {
   if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
   const shouldIgnore = !interactive;
   floatingButtonWindow.setIgnoreMouseEvents(shouldIgnore, { forward: true });
+  if (!shouldIgnore) {
+    ensureFloatingButtonHierarchy();
+  }
 });
 
 ipcMain.on('floating-button-clicked', () => {
   if (!autoHideModeEnabled) return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (autoHideCurrentlyVisible) {
-    mainWindow.webContents.send('auto-hide-command', { type: 'hide' });
+    requestAutoHideHide();
     return;
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -1644,6 +1752,7 @@ ipcMain.on('auto-hide-visibility', (_event, visible) => {
   updateMainWindowPointerInteractivity();
   if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
   floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+  ensureFloatingButtonHierarchy();
 });
 
 function readPrefs() {
@@ -1852,7 +1961,25 @@ async function fetchAdbDevices() {
 }
 
 ipcMain.handle('close', () => {
-  if (mainWindow) mainWindow.close();
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  if (autoHideModeEnabled) {
+    requestAutoHideHide();
+    try {
+      mainWindow.hide();
+    } catch {
+      /* noop */
+    }
+    return false;
+  }
+  initiateAppQuit();
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.close();
+    }
+  } catch {
+    /* noop */
+  }
+  return true;
 });
 
 ipcMain.handle('minimize', () => {
