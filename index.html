@@ -3308,23 +3308,28 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!autoHideEnabled || !windowElement) return;
     const immediate = Boolean(options.immediate);
     const skipNotify = Boolean(options.skipNotify);
+    const shouldNotify = !skipNotify;
 
     if (immediate) {
       autoHideVisible = false;
       autoHideAnimationState = 'idle';
       windowElement.classList.remove('auto-hide-entering', 'auto-hide-exiting', 'auto-hide-visible');
       detachAutoHideTransitionListener();
-      if (!skipNotify) {
+      if (shouldNotify) {
         notifyAutoHideVisibility(false);
       }
       return;
     }
 
     if (!autoHideVisible && autoHideAnimationState !== 'entering') {
-      if (!skipNotify) {
+      if (shouldNotify) {
         notifyAutoHideVisibility(false);
       }
       return;
+    }
+
+    if (shouldNotify) {
+      notifyAutoHideVisibility(false);
     }
 
     autoHideVisible = false;
@@ -3334,9 +3339,6 @@ window.addEventListener('DOMContentLoaded', () => {
     forceReflow(windowElement);
     windowElement.classList.remove('auto-hide-visible');
     attachAutoHideTransitionListener();
-    if (skipNotify) {
-      notifyAutoHideVisibility(false);
-    }
   }
 
   function syncAutoHideMode(options = {}) {
