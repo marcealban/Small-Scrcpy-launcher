@@ -25,6 +25,13 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('auto-hide-preference-changed', subscription);
     return () => ipcRenderer.removeListener('auto-hide-preference-changed', subscription);
   },
+  getThemeInfo: () => ipcRenderer.invoke('get-theme-info'),
+  onThemeChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, payload) => callback(payload);
+    ipcRenderer.on('theme-updated', subscription);
+    return () => ipcRenderer.removeListener('theme-updated', subscription);
+  },
   openSettings: () => ipcRenderer.invoke('open-settings'),
   openShortcuts: () => ipcRenderer.invoke('open-shortcuts'),
   closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),

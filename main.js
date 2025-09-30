@@ -1,4 +1,14 @@
-const { app, BrowserWindow, ipcMain, shell, screen, Tray, nativeImage } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  shell,
+  screen,
+  Tray,
+  nativeImage,
+  nativeTheme,
+  systemPreferences
+} = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
@@ -62,6 +72,93 @@ let installedScrcpyInfo = null;
 let cachedGlobalSettings = null;
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
+
+function getSystemAccentColor() {
+  if (!systemPreferences || typeof systemPreferences.getAccentColor !== 'function') {
+    return null;
+  }
+
+  try {
+    let accent = systemPreferences.getAccentColor();
+    if (!accent) return null;
+
+    if (accent.startsWith('#')) {
+      accent = accent.slice(1);
+    }
+
+    if (accent.length === 8) {
+      accent = accent.slice(2);
+    }
+
+    if (accent.length !== 6) {
+      return null;
+    }
+
+    const red = accent.slice(process.platform === 'win32' ? 4 : 0, process.platform === 'win32' ? 6 : 2);
+    const green = accent.slice(process.platform === 'win32' ? 2 : 2, process.platform === 'win32' ? 4 : 4);
+    const blue = accent.slice(process.platform === 'win32' ? 0 : 4, process.platform === 'win32' ? 2 : 6);
+
+    if (process.platform === 'win32') {
+      return `#${red}${green}${blue}`.toLowerCase();
+    }
+
+    return `#${accent.toLowerCase()}`;
+  } catch (error) {
+    console.error('No se pudo obtener el color de énfasis del sistema:', error);
+    return null;
+  }
+}
+
+function getThemePayload(explicitAccent) {
+  const shouldUseDarkColors = nativeTheme ? Boolean(nativeTheme.shouldUseDarkColors) : true;
+  const accentColor = explicitAccent || getSystemAccentColor() || '#0078d4';
+  return {
+    theme: shouldUseDarkColors ? 'dark' : 'light',
+    accentColor
+  };
+}
+
+function sendThemeUpdate(targetWindow, payload) {
+  if (!targetWindow || targetWindow.isDestroyed()) return;
+  try {
+    targetWindow.webContents.send('theme-updated', payload);
+  } catch (error) {
+    console.error('No se pudo enviar la actualización de tema:', error);
+  }
+}
+
+function broadcastThemeUpdate(explicitAccent) {
+  const payload = getThemePayload(explicitAccent);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    sendThemeUpdate(mainWindow, payload);
+  }
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    sendThemeUpdate(settingsWindow, payload);
+  }
+  if (shortcutsWindow && !shortcutsWindow.isDestroyed()) {
+    sendThemeUpdate(shortcutsWindow, payload);
+  }
+  if (floatingButtonWindow && !floatingButtonWindow.isDestroyed()) {
+    sendThemeUpdate(floatingButtonWindow, payload);
+  }
+  return payload;
+}
+
+if (nativeTheme && typeof nativeTheme.on === 'function') {
+  nativeTheme.on('updated', () => {
+    broadcastThemeUpdate();
+  });
+}
+
+if (systemPreferences && typeof systemPreferences.on === 'function') {
+  try {
+    systemPreferences.on('accent-color-changed', () => {
+      broadcastThemeUpdate();
+    });
+  } catch (error) {
+    console.error('No se pudo suscribir a los cambios de color de énfasis:', error);
+  }
+}
 
 function destroyTray() {
   if (tray) {
@@ -1318,6 +1415,7 @@ function createWindow() {
 
   mainWindow.webContents.once('did-finish-load', () => {
     initializeScrcpyLifecycle();
+    broadcastThemeUpdate();
   });
 
   mainWindow.on('blur', () => {
@@ -1436,6 +1534,9 @@ function createSettingsWindow() {
   });
 
   settingsWindow.loadFile(path.join(__dirname, 'settings.html'));
+  settingsWindow.webContents.once('did-finish-load', () => {
+    broadcastThemeUpdate();
+  });
   return settingsWindow;
 }
 
@@ -1478,6 +1579,9 @@ function createShortcutsWindow() {
   });
 
   shortcutsWindow.loadFile(path.join(__dirname, 'shortcuts.html'));
+  shortcutsWindow.webContents.once('did-finish-load', () => {
+    broadcastThemeUpdate();
+  });
   return shortcutsWindow;
 }
 
@@ -1486,6 +1590,7 @@ app.whenReady().then(async () => {
   await ensureAapt2Available();
   createWindow();
   createFloatingButtonWindow();
+  broadcastThemeUpdate();
 });
 
 app.on('window-all-closed', () => {
@@ -1524,6 +1629,8 @@ ipcMain.on('floating-button-clicked', () => {
   if (!mainWindow.isFocused()) mainWindow.focus();
   mainWindow.webContents.send('auto-hide-command', { type: 'show' });
 });
+
+ipcMain.handle('get-theme-info', () => getThemePayload());
 
 ipcMain.handle('set-auto-hide-enabled', (_event, enabled) => {
   return applyAutoHideState(enabled, { notifyRenderer: false });
