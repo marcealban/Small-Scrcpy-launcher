@@ -231,24 +231,27 @@
     right: auto;
     bottom: auto;
     transform: translate3d(0, calc(-100% - 24px), 0);
+    opacity: 0;
     pointer-events: none;
     transition: border-color 0.3s ease;
     -webkit-app-region: no-drag;
   }
 
   body.auto-hide-enabled #window.auto-hide-ready {
-    will-change: transform;
+    will-change: transform, opacity;
   }
 
   body.auto-hide-enabled #window.auto-hide-visible {
     pointer-events: auto;
     transform: translate3d(0, 0, 0);
+    opacity: 1;
   }
 
   body.auto-hide-enabled #window.auto-hide-entering,
   body.auto-hide-enabled #window.auto-hide-exiting {
     transition:
       transform var(--auto-hide-duration) var(--auto-hide-ease, var(--auto-hide-enter-curve)),
+      opacity var(--auto-hide-duration) var(--auto-hide-ease, var(--auto-hide-enter-curve)),
       border-color 0.3s ease;
   }
 
@@ -1989,13 +1992,18 @@
   }
 
   /* Animaciones */
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(-10px); }
-    to { opacity: 1; transform: translateY(0); }
+  body:not(.auto-hide-enabled) #window {
+    opacity: 0;
+    transform: translateY(-10px);
+    transition:
+      opacity 0.3s ease-out,
+      transform 0.3s ease-out,
+      border-color 0.3s ease;
   }
 
-  #window {
-    animation: fadeIn 0.3s ease-out;
+  body:not(.auto-hide-enabled) #window.initial-visible {
+    opacity: 1;
+    transform: translateY(0);
   }
 </style>
 </head>
@@ -3269,6 +3277,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function enterAutoHideMode(_options = {}) {
     if (!windowElement) return;
+    windowElement.classList.remove('initial-visible');
     windowElement.classList.add('auto-hide-ready');
     windowElement.classList.remove('auto-hide-visible', 'auto-hide-entering', 'auto-hide-exiting');
     autoHideVisible = false;
@@ -3350,6 +3359,20 @@ window.addEventListener('DOMContentLoaded', () => {
       enterAutoHideMode({ immediate: initial });
     } else {
       exitAutoHideMode();
+      if (windowElement) {
+        const revealWindow = () => {
+          if (windowElement.classList.contains('initial-visible')) {
+            windowElement.classList.remove('initial-visible');
+            forceReflow(windowElement);
+          }
+          windowElement.classList.add('initial-visible');
+        };
+        if (initial && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(revealWindow);
+        } else {
+          revealWindow();
+        }
+      }
     }
     if (typeof launcher !== 'undefined' && typeof launcher.setAutoHideEnabled === 'function') {
       launcher.setAutoHideEnabled(autoHideEnabled);
