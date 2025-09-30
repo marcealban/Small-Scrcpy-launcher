@@ -82,6 +82,8 @@
         const hideDelay = 300;
         let activationZone = 24;
 
+        const cornerActivationThreshold = 2;
+
         let isVisible = false;
         let isHiding = false;
         let showTimeout = null;
@@ -227,6 +229,11 @@
             }
             const x = event.clientX;
             const y = event.clientY;
+
+            if (x <= cornerActivationThreshold && y <= cornerActivationThreshold) {
+                showButton();
+                return;
+            }
 
             if (x <= activationZone && y <= activationZone) {
                 showButton();
