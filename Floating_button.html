@@ -82,7 +82,10 @@
         const hideDelay = 300;
         let activationZone = 24;
 
-        const cornerActivationThreshold = 2;
+        const cornerActivationAreaSize = 3;
+        // Center the activation area on the top-left screen pixel so one column and
+        // one row extend outside the visible monitor bounds.
+        const cornerActivationOffset = Math.floor(cornerActivationAreaSize / 2);
 
         let isVisible = false;
         let isHiding = false;
@@ -230,7 +233,13 @@
             const x = event.clientX;
             const y = event.clientY;
 
-            if (x <= cornerActivationThreshold && y <= cornerActivationThreshold) {
+            const isWithinCornerActivationArea =
+                x >= -cornerActivationOffset &&
+                x <= cornerActivationOffset &&
+                y >= -cornerActivationOffset &&
+                y <= cornerActivationOffset;
+
+            if (isWithinCornerActivationArea) {
                 showButton();
                 return;
             }
