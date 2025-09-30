@@ -80,7 +80,7 @@
 
         const showDelay = 0;
         const hideDelay = 300;
-        const activationZone = 1;
+        let activationZone = 24;
 
         let isVisible = false;
         let isHiding = false;
@@ -91,6 +91,16 @@
         let ctx = null;
         let autoHideEnabled = false;
         let pinnedByLauncher = false;
+
+        function updateActivationZone() {
+            const rect = button.getBoundingClientRect();
+            if (!rect.width || !rect.height) {
+                activationZone = 24;
+                return;
+            }
+            const reference = Math.min(rect.width, rect.height);
+            activationZone = Math.max(24, Math.round(reference * 0.55));
+        }
 
         buttonImage.addEventListener('load', () => {
             canvas = document.createElement('canvas');
@@ -103,7 +113,10 @@
             } catch (error) {
                 imageData = null;
             }
+            updateActivationZone();
         });
+
+        window.addEventListener('resize', updateActivationZone);
 
         function isPixelTransparent(x, y) {
             if (!imageData) return true;
