@@ -1490,14 +1490,17 @@ function createFloatingButtonWindow() {
   if (floatingButtonWindow) return floatingButtonWindow;
 
   const primaryDisplay = screen.getPrimaryDisplay();
-  const displayHeight = primaryDisplay?.bounds?.height || WINDOW_HEIGHT;
+  const displayBounds = primaryDisplay?.bounds || {};
+  const displayHeight = displayBounds?.height || WINDOW_HEIGHT;
+  const displayX = typeof displayBounds?.x === 'number' ? displayBounds.x : 0;
+  const displayY = typeof displayBounds?.y === 'number' ? displayBounds.y : 0;
   const buttonSize = Math.min(Math.round(displayHeight * 0.0444), 214);
 
   floatingButtonWindow = new BrowserWindow({
     width: buttonSize,
     height: buttonSize,
-    x: 0,
-    y: 0,
+    x: displayX - 1,
+    y: displayY - 1,
     frame: false,
     resizable: false,
     movable: false,
