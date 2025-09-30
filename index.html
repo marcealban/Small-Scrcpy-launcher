@@ -3604,7 +3604,7 @@ window.addEventListener('DOMContentLoaded', () => {
         appConfigModal.classList.remove('show');
         handled = true;
       } else if (retryModal.classList.contains('show')) {
-        retryModal.classList.remove('show');
+        hideRetryModal();
         handled = true;
       } else if (deviceModal && deviceModal.classList.contains('show')) {
         hideDeviceModal();
@@ -3769,6 +3769,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
   window.addEventListener('blur', () => {
     if (!autoHideEnabled) return;
+    hideRetryModal();
+    hideDeviceModal();
     hideAutoHideWindow();
   });
 
@@ -4548,7 +4550,7 @@ window.addEventListener('DOMContentLoaded', () => {
           return;
         }
 
-        retryModal.classList.remove('show');
+        hideRetryModal();
         if (devices.length === 1 && (devices[0].state || '').toLowerCase() === 'device') {
           const selected = devices[0];
           await activateDevice(selected.id, {
@@ -4579,17 +4581,22 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   connectBtn.addEventListener('click', attemptConnect);
+  function hideRetryModal() {
+    if (!retryModal) return;
+    retryModal.classList.remove('show');
+  }
+
   retryBtn.addEventListener('click', attemptConnect);
 
   if (retryModalClose) {
     retryModalClose.addEventListener('click', () => {
-      retryModal.classList.remove('show');
+      hideRetryModal();
     });
   }
 
   retryModal.addEventListener('click', (e) => {
     if (e.target === retryModal) {
-      retryModal.classList.remove('show');
+      hideRetryModal();
     }
   });
 
@@ -4633,7 +4640,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
       if (successMessages.has(normalizedMessage)) {
         persistWifiAddress(ipValue, portValue);
-        retryModal.classList.remove('show');
+        hideRetryModal();
         await activateDevice(targetDevice, { statusMessage: trimmed });
       } else {
         const fallbackMessage = trimmed || 'No se pudo conectar por Wi-Fi.';
