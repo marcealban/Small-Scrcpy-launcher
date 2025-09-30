@@ -199,6 +199,14 @@
             }
         }
 
+        function shouldHoldOpenForCursor() {
+            if (!lastCursorPosition) {
+                return false;
+            }
+            const { x, y } = lastCursorPosition;
+            return isCursorOverButton(x, y);
+        }
+
         function hideButton() {
             if (pinnedByLauncher || initialRevealInProgress) {
                 return;
@@ -208,11 +216,20 @@
             if (!isVisible || isHiding) {
                 return;
             }
+            if (shouldHoldOpenForCursor()) {
+                return;
+            }
+            clearTimeout(hideTimeout);
+            hideTimeout = null;
             if (hideDelay <= 0) {
                 isHiding = true;
                 button.classList.remove('visible');
             } else {
                 hideTimeout = setTimeout(() => {
+                    if (shouldHoldOpenForCursor()) {
+                        hideButton();
+                        return;
+                    }
                     isHiding = true;
                     button.classList.remove('visible');
                 }, hideDelay);
