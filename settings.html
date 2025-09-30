@@ -127,8 +127,71 @@
     font-size: 14px;
   }
 
-  .option input {
-    margin-top: 2px;
+  .option.option-toggle {
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+  }
+
+  .option-toggle .option-text {
+    flex: 1;
+    letter-spacing: 0.1px;
+    line-height: 1.45;
+  }
+
+  .option-toggle .toggle-switch {
+    position: relative;
+    width: 42px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .option-toggle .toggle-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+
+  .option-toggle .toggle-slider {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background 0.2s ease;
+    position: relative;
+  }
+
+  .option-toggle .toggle-slider::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+
+  .option-toggle .toggle-input:checked + .toggle-slider {
+    background: var(--accent-soft-bg);
+  }
+
+  .option-toggle .toggle-input:checked + .toggle-slider::after {
+    transform: translateX(18px);
+    background: var(--accent-soft-foreground, #fff);
+  }
+
+  .option-toggle .toggle-input:focus-visible + .toggle-slider {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
   }
 
   .option.option-column {
@@ -344,6 +407,18 @@
     color: #0f172a;
   }
 
+  body[data-theme='light'] .option-toggle .toggle-slider {
+    background: rgba(51, 94, 173, 0.35);
+  }
+
+  body[data-theme='light'] .option-toggle .toggle-slider::after {
+    background: #f8fafc;
+  }
+
+  body[data-theme='light'] .option-toggle .toggle-input:checked + .toggle-slider::after {
+    background: #fff;
+  }
+
   body[data-theme='light'] .input-label {
     color: rgba(15, 23, 42, 0.75);
   }
@@ -422,31 +497,46 @@
       <span>Configuración</span>
       <div id="closeSettings">✖</div>
     </div>
-    <label class="option">
-      <input type="checkbox" id="closeVirtualDisplay" />
-      <span>Mantener aplicación abierta al cerrar display virtual</span>
+    <label class="option option-toggle">
+      <span class="option-text">Mantener aplicación abierta al cerrar display virtual</span>
+      <span class="toggle-switch">
+        <input type="checkbox" id="closeVirtualDisplay" class="toggle-input" />
+        <span class="toggle-slider" aria-hidden="true"></span>
+      </span>
     </label>
     <div class="hint">
       Esta preferencia se aplica cuando ejecutas aplicaciones desde el lanzador.
     </div>
-    <label class="option">
-      <input type="checkbox" id="turnScreenOffApps" />
-      <span>Apagar pantalla al ejecutar aplicaciones</span>
+    <label class="option option-toggle">
+      <span class="option-text">Apagar pantalla al ejecutar aplicaciones</span>
+      <span class="toggle-switch">
+        <input type="checkbox" id="turnScreenOffApps" class="toggle-input" />
+        <span class="toggle-slider" aria-hidden="true"></span>
+      </span>
     </label>
-    <label class="option">
-      <input type="checkbox" id="turnScreenOffMirror" />
-      <span>Apagar pantalla al hacer mirror</span>
+    <label class="option option-toggle">
+      <span class="option-text">Apagar pantalla al hacer mirror</span>
+      <span class="toggle-switch">
+        <input type="checkbox" id="turnScreenOffMirror" class="toggle-input" />
+        <span class="toggle-slider" aria-hidden="true"></span>
+      </span>
     </label>
-    <label class="option">
-      <input type="checkbox" id="preventDeviceSleep" />
-      <span>Evitar que el dispositivo se duerma.</span>
+    <label class="option option-toggle">
+      <span class="option-text">Evitar que el dispositivo se duerma.</span>
+      <span class="toggle-switch">
+        <input type="checkbox" id="preventDeviceSleep" class="toggle-input" />
+        <span class="toggle-slider" aria-hidden="true"></span>
+      </span>
     </label>
     <div class="hint">
       En algunos dispositivos, al bloquearse la pantalla, se detiene la conexión ADB. porque el dispositivo entra en estado de sueño. Activa esta casilla para evitar que el dispositivo se duerma.
     </div>
-    <label class="option">
-      <input type="checkbox" id="autoStartAudio" />
-      <span>Activar audio al abrir una ventana/aplicación</span>
+    <label class="option option-toggle">
+      <span class="option-text">Activar audio al abrir una ventana/aplicación</span>
+      <span class="toggle-switch">
+        <input type="checkbox" id="autoStartAudio" class="toggle-input" />
+        <span class="toggle-slider" aria-hidden="true"></span>
+      </span>
     </label>
     <div class="section-title">Video Bit Rate pantalla principal</div>
     <div class="option option-column">
