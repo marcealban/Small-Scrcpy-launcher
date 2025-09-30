@@ -74,6 +74,9 @@ let installedScrcpyInfo = null;
 let cachedGlobalSettings = null;
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
+let cursorBroadcastInterval = null;
+let lastCursorBroadcastPayload = null;
+let awaitingInitialRevealAck = false;
 
 function getSystemAccentColor() {
   if (!systemPreferences || typeof systemPreferences.getAccentColor !== 'function') {
@@ -251,6 +254,69 @@ function ensureFloatingButtonHierarchy() {
     }
   } catch (error) {
     console.error('No se pudo asegurar la jerarquía del botón flotante:', error);
+  }
+}
+
+function stopCursorBroadcasting() {
+  if (cursorBroadcastInterval) {
+    clearInterval(cursorBroadcastInterval);
+    cursorBroadcastInterval = null;
+  }
+  lastCursorBroadcastPayload = null;
+}
+
+function startCursorBroadcasting() {
+  if (cursorBroadcastInterval) return;
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+
+  cursorBroadcastInterval = setInterval(() => {
+    if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) {
+      stopCursorBroadcasting();
+      return;
+    }
+
+    try {
+      const point = screen.getCursorScreenPoint();
+      const display = point
+        ? screen.getDisplayNearestPoint(point)
+        : screen.getPrimaryDisplay();
+
+      const payload = {
+        x: typeof point?.x === 'number' ? point.x : 0,
+        y: typeof point?.y === 'number' ? point.y : 0,
+        displayBounds: display?.bounds
+          ? {
+              x: typeof display.bounds.x === 'number' ? display.bounds.x : 0,
+              y: typeof display.bounds.y === 'number' ? display.bounds.y : 0,
+              width: typeof display.bounds.width === 'number' ? display.bounds.width : undefined,
+              height: typeof display.bounds.height === 'number' ? display.bounds.height : undefined
+            }
+          : null
+      };
+
+      const previous = lastCursorBroadcastPayload;
+      if (
+        previous &&
+        previous.x === payload.x &&
+        previous.y === payload.y &&
+        ((previous.displayBounds === null && payload.displayBounds === null) ||
+          (previous.displayBounds &&
+            payload.displayBounds &&
+            previous.displayBounds.x === payload.displayBounds.x &&
+            previous.displayBounds.y === payload.displayBounds.y))
+      ) {
+        return;
+      }
+
+      lastCursorBroadcastPayload = payload;
+      floatingButtonWindow.webContents.send('floating-button-cursor-position', payload);
+    } catch (error) {
+      console.error('No se pudo transmitir la posición del cursor:', error);
+    }
+  }, 50);
+
+  if (cursorBroadcastInterval && typeof cursorBroadcastInterval.unref === 'function') {
+    cursorBroadcastInterval.unref();
   }
 }
 
@@ -1589,6 +1655,8 @@ function createFloatingButtonWindow() {
   });
 
   floatingButtonWindow.on('closed', () => {
+    stopCursorBroadcasting();
+    awaitingInitialRevealAck = false;
     floatingButtonWindow = null;
   });
 
@@ -1597,6 +1665,7 @@ function createFloatingButtonWindow() {
     if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
     floatingButtonWindow.webContents.send('auto-hide-mode-changed', autoHideModeEnabled);
     floatingButtonWindow.webContents.send('auto-hide-visibility', autoHideCurrentlyVisible);
+    startCursorBroadcasting();
     ensureFloatingButtonHierarchy();
   });
   return floatingButtonWindow;
@@ -1739,6 +1808,40 @@ ipcMain.on('floating-button-clicked', () => {
   if (!mainWindow.isVisible()) mainWindow.show();
   if (!mainWindow.isFocused()) mainWindow.focus();
   mainWindow.webContents.send('auto-hide-command', { type: 'show' });
+});
+
+ipcMain.handle('request-initial-auto-hide-reveal', async () => {
+  if (!autoHideModeEnabled) return false;
+
+  createFloatingButtonWindow();
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return false;
+
+  try {
+    awaitingInitialRevealAck = true;
+    startCursorBroadcasting();
+    floatingButtonWindow.webContents.send('floating-button-initial-reveal');
+    ensureFloatingButtonHierarchy();
+    return true;
+  } catch (error) {
+    awaitingInitialRevealAck = false;
+    console.error('No se pudo solicitar la animación inicial del botón flotante:', error);
+    return false;
+  }
+});
+
+ipcMain.on('floating-button-initial-reveal-complete', () => {
+  const shouldNotify = awaitingInitialRevealAck;
+  awaitingInitialRevealAck = false;
+
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  if (!shouldNotify && !autoHideModeEnabled) return;
+
+  try {
+    mainWindow.webContents.send('initial-auto-hide-reveal-ready');
+  } catch (error) {
+    console.error('No se pudo notificar la animación inicial del botón flotante:', error);
+  }
 });
 
 ipcMain.handle('get-theme-info', () => getThemePayload());

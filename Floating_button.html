@@ -80,7 +80,6 @@
 
         const showDelay = 0;
         const hideDelay = 300;
-        const topLeftActivationAreaSize = 2;
 
         let isVisible = false;
         let isHiding = false;
@@ -91,6 +90,10 @@
         let ctx = null;
         let autoHideEnabled = false;
         let pinnedByLauncher = false;
+        let lastCursorPosition = null;
+        let lastDisplayBounds = null;
+        let initialRevealInProgress = false;
+        let awaitingInitialRevealAck = false;
 
         buttonImage.addEventListener('load', () => {
             canvas = document.createElement('canvas');
@@ -141,6 +144,16 @@
             }
         }
 
+        function reportInitialRevealComplete() {
+            if (!awaitingInitialRevealAck) {
+                return;
+            }
+            awaitingInitialRevealAck = false;
+            if (window.floatingButton && typeof window.floatingButton.reportInitialRevealComplete === 'function') {
+                window.floatingButton.reportInitialRevealComplete();
+            }
+        }
+
         function forceHideButton() {
             clearTimeout(showTimeout);
             clearTimeout(hideTimeout);
@@ -149,6 +162,8 @@
             button.classList.remove('visible');
             isVisible = false;
             isHiding = false;
+            initialRevealInProgress = false;
+            awaitingInitialRevealAck = false;
             setWindowInteractivity(false);
         }
 
@@ -161,8 +176,9 @@
             setWindowInteractivity(true);
         }
 
-        function showButton() {
-            if (!autoHideEnabled && !pinnedByLauncher) {
+        function showButton(options = {}) {
+            const force = Boolean(options.force);
+            if (!force && !autoHideEnabled && !pinnedByLauncher) {
                 return;
             }
             clearTimeout(hideTimeout);
@@ -172,7 +188,7 @@
                 return;
             }
             if (!isVisible) {
-                if (showDelay <= 0) {
+                if (showDelay <= 0 || force) {
                     applyVisibleState();
                 } else {
                     clearTimeout(showTimeout);
@@ -184,7 +200,7 @@
         }
 
         function hideButton() {
-            if (pinnedByLauncher) {
+            if (pinnedByLauncher || initialRevealInProgress) {
                 return;
             }
             clearTimeout(showTimeout);
@@ -211,62 +227,94 @@
                 isVisible = true;
                 isHiding = false;
                 setWindowInteractivity(true);
+                if (awaitingInitialRevealAck) {
+                    reportInitialRevealComplete();
+                }
             } else {
                 isVisible = false;
                 isHiding = false;
+                initialRevealInProgress = false;
+                awaitingInitialRevealAck = false;
                 setWindowInteractivity(false);
             }
         });
 
-        document.addEventListener('mousemove', (event) => {
-            if (!autoHideEnabled || pinnedByLauncher) {
-                return;
+        function isCursorOverButton(screenX, screenY) {
+            if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) {
+                return false;
             }
-            const x = event.clientX;
-            const y = event.clientY;
-            const screenX = typeof event.screenX === 'number' ? event.screenX : x;
-            const screenY = typeof event.screenY === 'number' ? event.screenY : y;
 
             const { left: windowScreenLeft, top: windowScreenTop } = getWindowScreenPosition();
-            const activationAreaLeft = windowScreenLeft + 1;
-            const activationAreaTop = windowScreenTop + 1;
+            const rect = button.getBoundingClientRect();
+            const buttonLeft = windowScreenLeft + rect.left;
+            const buttonTop = windowScreenTop + rect.top;
+            const buttonRight = buttonLeft + rect.width;
+            const buttonBottom = buttonTop + rect.height;
 
-            const isWithinTopLeftActivationArea =
-                screenX >= activationAreaLeft &&
-                screenX < activationAreaLeft + topLeftActivationAreaSize &&
-                screenY >= activationAreaTop &&
-                screenY < activationAreaTop + topLeftActivationAreaSize;
+            if (screenX < buttonLeft || screenX > buttonRight || screenY < buttonTop || screenY > buttonBottom) {
+                return false;
+            }
 
-            if (isWithinTopLeftActivationArea) {
+            const relativeX = screenX - buttonLeft;
+            const relativeY = screenY - buttonTop;
+
+            return !isPixelTransparent(relativeX, relativeY);
+        }
+
+        function handleCursorPosition(payload = {}) {
+            const x = Number(payload.x);
+            const y = Number(payload.y);
+
+            if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                return;
+            }
+
+            lastCursorPosition = { x, y };
+
+            const bounds = payload.displayBounds;
+            if (bounds && typeof bounds === 'object' && Number.isFinite(bounds.x) && Number.isFinite(bounds.y)) {
+                lastDisplayBounds = {
+                    x: Number(bounds.x),
+                    y: Number(bounds.y),
+                    width: Number.isFinite(bounds.width) ? Number(bounds.width) : undefined,
+                    height: Number.isFinite(bounds.height) ? Number(bounds.height) : undefined
+                };
+            }
+
+            if (!autoHideEnabled && !pinnedByLauncher && !initialRevealInProgress) {
+                return;
+            }
+
+            if (initialRevealInProgress) {
+                return;
+            }
+
+            const displayBounds = lastDisplayBounds;
+            const activationX = Number.isFinite(displayBounds?.x) ? displayBounds.x : 0;
+            const activationY = Number.isFinite(displayBounds?.y) ? displayBounds.y : 0;
+            const isAtTopLeftPixel = x === activationX && y === activationY;
+
+            if (isAtTopLeftPixel) {
                 showButton();
                 return;
             }
 
-            if (isVisible || isHiding) {
-                const rect = button.getBoundingClientRect();
-
-                if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-                    const relativeX = x - rect.left;
-                    const relativeY = y - rect.top;
-
-                    if (!isPixelTransparent(relativeX, relativeY)) {
-                        clearTimeout(hideTimeout);
-                        hideTimeout = null;
-                        return;
-                    }
-                }
-                hideButton();
-            }
-        });
-
-        window.addEventListener('mouseout', (event) => {
-            if (!autoHideEnabled || pinnedByLauncher) {
+            if (!isVisible && !isHiding) {
                 return;
             }
-            if (!event.relatedTarget && !event.toElement) {
-                hideButton();
+
+            if (pinnedByLauncher) {
+                return;
             }
-        });
+
+            if (isCursorOverButton(x, y)) {
+                clearTimeout(hideTimeout);
+                hideTimeout = null;
+                return;
+            }
+
+            hideButton();
+        }
 
         button.addEventListener('click', () => {
             if (window.floatingButton && typeof window.floatingButton.notifyClick === 'function') {
@@ -280,6 +328,8 @@
             autoHideEnabled = Boolean(enabled);
             if (!autoHideEnabled) {
                 pinnedByLauncher = false;
+                initialRevealInProgress = false;
+                awaitingInitialRevealAck = false;
                 forceHideButton();
             }
         }
@@ -287,7 +337,8 @@
         function updatePinnedState(pinned) {
             pinnedByLauncher = Boolean(pinned);
             if (pinnedByLauncher) {
-                showButton();
+                initialRevealInProgress = false;
+                showButton({ force: true });
             } else if (!autoHideEnabled) {
                 forceHideButton();
             } else {
@@ -296,11 +347,23 @@
         }
 
         if (window.floatingButton) {
+            if (typeof window.floatingButton.onCursorPosition === 'function') {
+                window.floatingButton.onCursorPosition(handleCursorPosition);
+            }
             if (typeof window.floatingButton.onAutoHideModeChange === 'function') {
                 window.floatingButton.onAutoHideModeChange(updateAutoHideEnabled);
             }
             if (typeof window.floatingButton.onAutoHidePinnedChange === 'function') {
                 window.floatingButton.onAutoHidePinnedChange(updatePinnedState);
+            }
+            if (typeof window.floatingButton.onInitialRevealCommand === 'function') {
+                window.floatingButton.onInitialRevealCommand(() => {
+                    initialRevealInProgress = true;
+                    awaitingInitialRevealAck = true;
+                    clearTimeout(hideTimeout);
+                    hideTimeout = null;
+                    showButton({ force: true });
+                });
             }
         }
     </script>

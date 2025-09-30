@@ -83,5 +83,12 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = (_event, payload) => callback(payload);
     ipcRenderer.on('auto-hide-command', subscription);
     return () => ipcRenderer.removeListener('auto-hide-command', subscription);
+  },
+  requestInitialAutoHideReveal: () => ipcRenderer.invoke('request-initial-auto-hide-reveal'),
+  onInitialAutoHideRevealReady: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = () => callback();
+    ipcRenderer.on('initial-auto-hide-reveal-ready', subscription);
+    return () => ipcRenderer.removeListener('initial-auto-hide-reveal-ready', subscription);
   }
 });
