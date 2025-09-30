@@ -8,6 +8,17 @@
     box-sizing: border-box;
   }
 
+  :root {
+    --accent-color: #0078d4;
+    --accent-dark: #005a9e;
+    --accent-soft: rgba(14, 165, 233, 0.15);
+    --accent-soft-strong: rgba(14, 165, 233, 0.25);
+    --accent-border: rgba(0, 120, 212, 0.4);
+    --accent-shadow: rgba(0, 120, 212, 0.3);
+    --accent-gradient-start: rgba(0, 120, 212, 0.8);
+    --accent-gradient-end: rgba(0, 96, 170, 0.9);
+  }
+
   html, body {
     margin: 0;
     padding: 0;
@@ -218,7 +229,7 @@
   }
 
   .shortcut-item:hover {
-    background: rgba(14, 165, 233, 0.15);
+    background: var(--accent-soft);
     margin: 0 -28px;
     padding-left: 28px;
     padding-right: 28px;
@@ -258,10 +269,10 @@
   }
 
   .key.primary {
-    background: linear-gradient(135deg, rgba(0, 120, 212, 0.8) 0%, rgba(0, 96, 170, 0.9) 100%);
+    background: linear-gradient(135deg, var(--accent-gradient-start) 0%, var(--accent-gradient-end) 100%);
     color: #ffffff;
-    border-color: rgba(0, 120, 212, 0.4);
-    box-shadow: 0 2px 8px rgba(0, 120, 212, 0.3),
+    border-color: var(--accent-border);
+    box-shadow: 0 2px 8px var(--accent-shadow),
                 inset 0 1px 0 rgba(255, 255, 255, 0.2);
   }
 
@@ -291,6 +302,130 @@
                 inset 0 1px 0 rgba(255, 255, 255, 0.2);
     border: 1px solid rgba(74, 144, 226, 0.4);
     white-space: nowrap;
+  }
+
+  body[data-theme='light'] {
+    color: #0f172a;
+    color-scheme: light;
+  }
+
+  body[data-theme='light'] #window {
+    background: rgba(248, 249, 250, 0.975);
+    border-color: rgba(148, 163, 184, 0.45);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(148, 163, 184, 0.18);
+  }
+
+  body[data-theme='light'] .window-control {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(148, 163, 184, 0.4);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .window-control:hover,
+  body[data-theme='light'] .window-control:focus-visible {
+    background: rgba(239, 68, 68, 0.15);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #b91c1c;
+  }
+
+  body[data-theme='light'] .window-control:focus-visible {
+    outline-color: rgba(239, 68, 68, 0.35);
+  }
+
+  body[data-theme='light'] .header {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 249, 250, 0.85) 50%, rgba(248, 249, 250, 0.98) 100%);
+    border-bottom-color: rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .header::after {
+    background: radial-gradient(circle at top right, var(--accent-soft-strong), transparent 60%),
+                radial-gradient(circle at bottom left, rgba(96, 165, 250, 0.25), transparent 60%);
+  }
+
+  body[data-theme='light'] .header h1 {
+    color: #0f172a;
+    text-shadow: 0 1px 2px rgba(148, 163, 184, 0.5);
+  }
+
+  body[data-theme='light'] .content::-webkit-scrollbar-track {
+    background: rgba(226, 232, 240, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .content::-webkit-scrollbar-thumb {
+    background: linear-gradient(135deg, rgba(148, 163, 184, 0.8) 0%, rgba(100, 116, 139, 0.85) 100%);
+    border: 2px solid rgba(248, 249, 250, 0.9);
+    box-shadow: 0 2px 6px rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .content::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(135deg, rgba(100, 116, 139, 0.9) 0%, rgba(71, 85, 105, 0.95) 100%);
+  }
+
+  body[data-theme='light'] .section {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(148, 163, 184, 0.45);
+    box-shadow: 0 4px 14px rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .section-header {
+    background: rgba(248, 249, 250, 0.95);
+    border-bottom-color: rgba(148, 163, 184, 0.35);
+    box-shadow: 0 2px 8px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(248, 249, 250, 0.4);
+  }
+
+  body[data-theme='light'] .section-title {
+    color: #0f172a;
+    text-shadow: 0 1px 2px rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .section-description {
+    color: rgba(15, 23, 42, 0.65);
+  }
+
+  body[data-theme='light'] .shortcuts-grid {
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  body[data-theme='light'] .shortcut-item {
+    border-bottom-color: rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] .shortcut-item:hover {
+    background: var(--accent-soft-strong);
+    box-shadow: inset 0 2px 8px rgba(14, 165, 233, 0.15);
+  }
+
+  body[data-theme='light'] .shortcut-action {
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .key {
+    background: linear-gradient(135deg, rgba(226, 232, 240, 0.85) 0%, rgba(203, 213, 225, 0.95) 100%);
+    color: #0f172a;
+    border-color: rgba(148, 163, 184, 0.45);
+    box-shadow: 0 2px 6px rgba(148, 163, 184, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  body[data-theme='light'] .key.primary {
+    color: #ffffff;
+  }
+
+  body[data-theme='light'] .key.secondary {
+    background: linear-gradient(135deg, rgba(129, 140, 248, 0.85) 0%, rgba(99, 102, 241, 0.95) 100%);
+    border-color: rgba(129, 140, 248, 0.45);
+    box-shadow: 0 2px 6px rgba(129, 140, 248, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    color: #ffffff;
+  }
+
+  body[data-theme='light'] .key-separator {
+    color: rgba(15, 23, 42, 0.6);
+  }
+
+  body[data-theme='light'] .mouse-action {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.85) 0%, rgba(37, 99, 235, 0.9) 100%);
+    border-color: rgba(59, 130, 246, 0.45);
+    box-shadow: 0 2px 6px rgba(59, 130, 246, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   }
 
   @media (max-width: 640px) {
@@ -644,6 +779,125 @@
 
   <script>
     window.addEventListener('DOMContentLoaded', () => {
+      const DEFAULT_ACCENT_COLOR = '#0078d4';
+      let currentTheme = 'dark';
+      let currentAccentColor = DEFAULT_ACCENT_COLOR;
+      let removeThemeListener = null;
+
+      const normalizeHexColor = (value) => {
+        if (typeof value !== 'string') return null;
+        const hex = value.trim().replace(/^#/, '');
+        if (hex.length === 6 && /^[0-9a-fA-F]{6}$/.test(hex)) {
+          return `#${hex.toLowerCase()}`;
+        }
+        return null;
+      };
+
+      const hexToRgb = (hex) => {
+        const normalized = normalizeHexColor(hex);
+        if (!normalized) return null;
+        const value = normalized.slice(1);
+        return {
+          r: parseInt(value.slice(0, 2), 16),
+          g: parseInt(value.slice(2, 4), 16),
+          b: parseInt(value.slice(4, 6), 16)
+        };
+      };
+
+      const rgbToHex = (rgb) => {
+        if (!rgb) return DEFAULT_ACCENT_COLOR;
+        const toHex = (component) => component.toString(16).padStart(2, '0');
+        return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
+      };
+
+      const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
+
+      const adjustRgb = (rgb, factor) => {
+        if (!rgb) return null;
+        return {
+          r: clamp(rgb.r * factor),
+          g: clamp(rgb.g * factor),
+          b: clamp(rgb.b * factor)
+        };
+      };
+
+      const rgbaString = (rgb, alpha) => `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+
+      const updateAccentVariables = (accentHex, theme) => {
+        const rgb = hexToRgb(accentHex || DEFAULT_ACCENT_COLOR);
+        if (!rgb) return;
+        const style = document.documentElement?.style;
+        if (!style) return;
+
+        const darkerFactor = theme === 'light' ? 0.78 : 0.82;
+        const darker = adjustRgb(rgb, darkerFactor) || rgb;
+        const softAlpha = theme === 'light' ? 0.18 : 0.15;
+        const softStrongAlpha = theme === 'light' ? 0.24 : 0.25;
+        const borderAlpha = theme === 'light' ? 0.45 : 0.4;
+        const shadowAlpha = theme === 'light' ? 0.25 : 0.3;
+        const startAlpha = theme === 'light' ? 0.85 : 0.8;
+        const endAlpha = theme === 'light' ? 0.95 : 0.9;
+        const focusAlpha = theme === 'light' ? 0.3 : 0.4;
+
+        style.setProperty('--accent-color', normalizeHexColor(accentHex) || DEFAULT_ACCENT_COLOR);
+        style.setProperty('--accent-dark', rgbToHex(darker));
+        style.setProperty('--accent-soft', rgbaString(rgb, softAlpha));
+        style.setProperty('--accent-soft-strong', rgbaString(rgb, softStrongAlpha));
+        style.setProperty('--accent-border', rgbaString(rgb, borderAlpha));
+        style.setProperty('--accent-shadow', rgbaString(rgb, shadowAlpha));
+        style.setProperty('--accent-gradient-start', rgbaString(rgb, startAlpha));
+        style.setProperty('--accent-gradient-end', rgbaString(darker, endAlpha));
+        style.setProperty('--accent-focus', rgbaString(rgb, focusAlpha));
+      };
+
+      const applyTheme = (themeInfo = {}) => {
+        const theme = themeInfo.theme === 'light' ? 'light' : 'dark';
+        const accent = normalizeHexColor(themeInfo.accentColor) || DEFAULT_ACCENT_COLOR;
+        currentTheme = theme;
+        currentAccentColor = accent;
+        if (document.body) {
+          document.body.dataset.theme = theme;
+        }
+        updateAccentVariables(accent, theme);
+      };
+
+      const ensureThemeListeners = () => {
+        if (typeof launcher === 'object' && launcher) {
+          if (typeof launcher.getThemeInfo === 'function') {
+            launcher
+              .getThemeInfo()
+              .then((info) => applyTheme(info || {}))
+              .catch(() => applyTheme({ theme: currentTheme, accentColor: currentAccentColor }));
+          } else {
+            applyTheme({ theme: currentTheme, accentColor: currentAccentColor });
+          }
+
+          if (typeof launcher.onThemeChanged === 'function') {
+            removeThemeListener = launcher.onThemeChanged((info) => {
+              applyTheme(info || {});
+            });
+          }
+        } else if (window.matchMedia) {
+          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          applyTheme({ theme: prefersDark ? 'dark' : 'light', accentColor: currentAccentColor });
+          const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+          const handler = (event) => {
+            applyTheme({ theme: event.matches ? 'dark' : 'light', accentColor: currentAccentColor });
+          };
+          if (typeof mediaQuery.addEventListener === 'function') {
+            mediaQuery.addEventListener('change', handler);
+            removeThemeListener = () => mediaQuery.removeEventListener('change', handler);
+          } else if (typeof mediaQuery.addListener === 'function') {
+            mediaQuery.addListener(handler);
+            removeThemeListener = () => mediaQuery.removeListener(handler);
+          }
+        } else {
+          applyTheme({ theme: currentTheme, accentColor: currentAccentColor });
+        }
+      };
+
+      ensureThemeListeners();
+
       const closeBtn = document.getElementById('closeShortcuts');
 
       const closeWindow = () => {
@@ -661,6 +915,16 @@
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
           closeWindow();
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (typeof removeThemeListener === 'function') {
+          try {
+            removeThemeListener();
+          } finally {
+            removeThemeListener = null;
+          }
         }
       });
     });

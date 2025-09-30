@@ -4,6 +4,13 @@
 <meta charset="UTF-8" />
 <title>Configuración</title>
 <style>
+  :root {
+    --accent-color: #0078d4;
+    --accent-dark: #106ebe;
+    --accent-focus: rgba(0, 120, 212, 0.25);
+    --accent-soft-bg: rgba(0, 120, 212, 0.18);
+  }
+
   html, body {
     margin: 0;
     padding: 0;
@@ -149,7 +156,7 @@
   }
 
   .number-input:focus {
-    border-color: #0078d4;
+    border-color: var(--accent-color);
     background: rgba(255, 255, 255, 0.15);
     outline: none;
   }
@@ -282,12 +289,130 @@
   }
 
   .confirm-btn.primary {
-    background: #0078d4;
-    border-color: #106ebe;
+    background: var(--accent-color);
+    border-color: var(--accent-dark);
   }
 
   .confirm-btn.primary:hover {
-    background: #106ebe;
+    background: var(--accent-dark);
+  }
+
+  body[data-theme='light'] {
+    color: #1a1f2d;
+    color-scheme: light;
+  }
+
+  body[data-theme='light'] #window {
+    background: rgba(248, 249, 250, 0.975);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] #window::-webkit-scrollbar-track {
+    background: rgba(148, 163, 184, 0.25);
+  }
+
+  body[data-theme='light'] #window::-webkit-scrollbar-thumb {
+    background: rgba(51, 94, 173, 0.35);
+    border: 2px solid rgba(248, 249, 250, 0.975);
+  }
+
+  body[data-theme='light'] #window::-webkit-scrollbar-thumb:hover {
+    background: rgba(51, 94, 173, 0.5);
+  }
+
+  body[data-theme='light'] .header {
+    background: rgba(248, 249, 250, 0.975);
+    border-bottom-color: rgba(148, 163, 184, 0.35);
+  }
+
+  body[data-theme='light'] #closeSettings {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] #closeSettings:hover {
+    background: rgba(15, 23, 42, 0.1);
+    border-color: rgba(15, 23, 42, 0.18);
+  }
+
+  body[data-theme='light'] .option {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(148, 163, 184, 0.5);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .input-label {
+    color: rgba(15, 23, 42, 0.75);
+  }
+
+  body[data-theme='light'] .number-input {
+    border-color: rgba(148, 163, 184, 0.6);
+    background: rgba(255, 255, 255, 0.7);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .number-input:focus {
+    background: rgba(255, 255, 255, 0.85);
+  }
+
+  body[data-theme='light'] .section-title {
+    color: rgba(15, 23, 42, 0.75);
+  }
+
+  body[data-theme='light'] #resetCountsBtn {
+    border-color: rgba(148, 163, 184, 0.5);
+    background: rgba(15, 23, 42, 0.05);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] #resetCountsBtn:hover {
+    background: var(--accent-soft-bg);
+    border-color: var(--accent-color);
+  }
+
+  body[data-theme='light'] .hint {
+    color: rgba(15, 23, 42, 0.6);
+    opacity: 1;
+  }
+
+  body[data-theme='light'] .confirm-dialog {
+    background: rgba(248, 249, 250, 0.975);
+    border-color: rgba(148, 163, 184, 0.5);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .confirm-close {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(148, 163, 184, 0.5);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .confirm-close:hover {
+    background: var(--accent-soft-bg);
+    border-color: var(--accent-color);
+  }
+
+  body[data-theme='light'] .confirm-message {
+    color: rgba(15, 23, 42, 0.7);
+  }
+
+  body[data-theme='light'] .confirm-btn {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(148, 163, 184, 0.5);
+    color: #0f172a;
+  }
+
+  body[data-theme='light'] .confirm-btn:hover {
+    background: var(--accent-soft-bg);
+    border-color: var(--accent-color);
+  }
+
+  body[data-theme='light'] .confirm-btn.primary {
+    color: #fff;
   }
 </style>
 </head>
@@ -358,6 +483,113 @@
 
 <script>
 window.addEventListener('DOMContentLoaded', async () => {
+  const DEFAULT_ACCENT_COLOR = '#0078d4';
+  let currentTheme = 'dark';
+  let currentAccentColor = DEFAULT_ACCENT_COLOR;
+  let removeThemeListener = null;
+
+  const normalizeHexColor = (value) => {
+    if (typeof value !== 'string') return null;
+    const hex = value.trim().replace(/^#/, '');
+    if (hex.length === 6 && /^[0-9a-fA-F]{6}$/.test(hex)) {
+      return `#${hex.toLowerCase()}`;
+    }
+    return null;
+  };
+
+  const hexToRgb = (hex) => {
+    const normalized = normalizeHexColor(hex);
+    if (!normalized) return null;
+    const value = normalized.slice(1);
+    return {
+      r: parseInt(value.slice(0, 2), 16),
+      g: parseInt(value.slice(2, 4), 16),
+      b: parseInt(value.slice(4, 6), 16)
+    };
+  };
+
+  const rgbToHex = (rgb) => {
+    if (!rgb) return DEFAULT_ACCENT_COLOR;
+    const toHex = (component) => component.toString(16).padStart(2, '0');
+    return `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
+  };
+
+  const adjustRgb = (rgb, factor) => {
+    if (!rgb) return null;
+    return {
+      r: Math.max(0, Math.min(255, Math.round(rgb.r * factor))),
+      g: Math.max(0, Math.min(255, Math.round(rgb.g * factor))),
+      b: Math.max(0, Math.min(255, Math.round(rgb.b * factor)))
+    };
+  };
+
+  const rgbaString = (rgb, alpha) => `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+
+  const updateAccentVariables = (accentHex, theme) => {
+    const rgb = hexToRgb(accentHex || DEFAULT_ACCENT_COLOR);
+    if (!rgb) return;
+    const style = document.documentElement?.style;
+    if (!style) return;
+
+    const darkerFactor = theme === 'light' ? 0.8 : 0.85;
+    const focusAlpha = theme === 'light' ? 0.25 : 0.35;
+    const softAlpha = theme === 'light' ? 0.16 : 0.2;
+    const darker = adjustRgb(rgb, darkerFactor) || rgb;
+
+    style.setProperty('--accent-color', normalizeHexColor(accentHex) || DEFAULT_ACCENT_COLOR);
+    style.setProperty('--accent-dark', rgbToHex(darker));
+    style.setProperty('--accent-focus', rgbaString(rgb, focusAlpha));
+    style.setProperty('--accent-soft-bg', rgbaString(rgb, softAlpha));
+  };
+
+  const applyTheme = (themeInfo = {}) => {
+    const theme = themeInfo.theme === 'light' ? 'light' : 'dark';
+    const accent = normalizeHexColor(themeInfo.accentColor) || DEFAULT_ACCENT_COLOR;
+    currentTheme = theme;
+    currentAccentColor = accent;
+    if (document.body) {
+      document.body.dataset.theme = theme;
+    }
+    updateAccentVariables(accent, theme);
+  };
+
+  const ensureThemeListeners = () => {
+    if (typeof launcher === 'object' && launcher) {
+      if (typeof launcher.getThemeInfo === 'function') {
+        launcher
+          .getThemeInfo()
+          .then((info) => applyTheme(info || {}))
+          .catch(() => applyTheme({ theme: currentTheme, accentColor: currentAccentColor }));
+      } else {
+        applyTheme({ theme: currentTheme, accentColor: currentAccentColor });
+      }
+
+      if (typeof launcher.onThemeChanged === 'function') {
+        removeThemeListener = launcher.onThemeChanged((info) => {
+          applyTheme(info || {});
+        });
+      }
+    } else if (window.matchMedia) {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      applyTheme({ theme: prefersDark ? 'dark' : 'light', accentColor: currentAccentColor });
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const handler = (event) => {
+        applyTheme({ theme: event.matches ? 'dark' : 'light', accentColor: currentAccentColor });
+      };
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', handler);
+        removeThemeListener = () => mediaQuery.removeEventListener('change', handler);
+      } else if (typeof mediaQuery.addListener === 'function') {
+        mediaQuery.addListener(handler);
+        removeThemeListener = () => mediaQuery.removeListener(handler);
+      }
+    } else {
+      applyTheme({ theme: currentTheme, accentColor: currentAccentColor });
+    }
+  };
+
+  ensureThemeListeners();
+
   const checkbox = document.getElementById('closeVirtualDisplay');
   const turnScreenOffApps = document.getElementById('turnScreenOffApps');
   const turnScreenOffMirror = document.getElementById('turnScreenOffMirror');
@@ -663,6 +895,16 @@ window.addEventListener('DOMContentLoaded', async () => {
       } else {
         e.preventDefault();
         window.close();
+      }
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (typeof removeThemeListener === 'function') {
+      try {
+        removeThemeListener();
+      } finally {
+        removeThemeListener = null;
       }
     }
   });
