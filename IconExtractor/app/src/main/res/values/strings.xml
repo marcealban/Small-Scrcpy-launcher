@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Icon Extractor</string>
+    <string name="button_grant_permissions">Conceder Permisos</string>
+    <string name="permissions_required_message">Esta app extrae iconos solo cuando se conecta vía ADB. No se ejecuta en segundo plano sin tu permiso.</string>
+    <string name="permissions_ready_message">Listo. Puedes cerrar la app</string>
+    <string name="notification_channel_name">Extracción de iconos</string>
+    <string name="notification_channel_description">Notificaciones del proceso de extracción de iconos.</string>
+    <string name="notification_title">Extracción de iconos</string>
+    <string name="notification_initializing">Preparando extracción…</string>
+    <string name="notification_progress">Apps procesadas %1$d de %2$d</string>
+    <string name="notification_title_completed">Extracción de iconos finalizada</string>
+    <string name="notification_text_completed">Extracción de iconos finalizada</string>
+    <string name="notification_error_creating_directory">No se pudo preparar la carpeta de salida.</string>
+</resources>
