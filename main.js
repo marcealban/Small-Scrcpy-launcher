@@ -12,7 +12,6 @@ const {
 } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
-const os = require('os');
 const windowTracker = require('./windowTracker');
 const fs = require('fs');
 const https = require('https');
@@ -453,73 +452,118 @@ function run(command, options = {}) {
   });
 }
 
-async function startHiddenScrcpyAndApp(deviceId) {
-  const idArgs = deviceId ? ['-s', deviceId] : [];
-  const baseArgs = [
-    ...idArgs,
-    '--no-window',
-    '--max-fps=10',
-    '--start-app=com.iconextractor'
-  ];
-  const cmd1 = `"${scrcpyExecutable}" ${baseArgs.join(' ')}`;
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function isIconExtractorInstalled(deviceId) {
+  const baseCommand = buildAdbCommand('shell pm list packages', deviceId);
+  const command = process.platform === 'win32'
+    ? `${baseCommand} | findstr com.iconextractor`
+    : `${baseCommand} | grep com.iconextractor`;
   try {
-    await run(cmd1, { windowsHide: true });
+    const output = (await run(command)).trim();
+    return output.includes('package:com.iconextractor');
+  } catch {
+    return false;
+  }
+}
+
+async function installIconExtractor(deviceId) {
+  const apkPath = path.join(base, 'IconExtractor.apk');
+  if (!fs.existsSync(apkPath)) {
+    throw new Error('No se encontró IconExtractor.apk en el directorio de la aplicación.');
+  }
+  const quotedApk = `"${apkPath}"`;
+  try {
+    await run(buildAdbCommand(`install -r ${quotedApk}`, deviceId));
+    return true;
   } catch (error) {
-    console.warn('Fallo al iniciar scrcpy sin ventana, intentando con pantalla virtual:', error?.message || error);
-    const altArgs = [
-      ...idArgs,
-      '--max-fps=10',
-      '--new-display=600x400/100',
-      '--start-app=com.iconextractor'
-    ];
-    const cmd2 = `"${scrcpyExecutable}" ${altArgs.join(' ')}`;
-    await run(cmd2, { windowsHide: true });
+    console.error('No se pudo instalar IconExtractor:', error);
+    throw new Error('Por favor habilite la instalación de aplicaciones USB en las opciones de desarrollador.');
   }
 }
 
-async function deviceFileExists(deviceFile, deviceId) {
-  const quoted = `"${deviceFile}"`;
-  const cmd = buildAdbCommand(`shell "test -f ${quoted} && echo FOUND || echo MISSING"`, deviceId);
-  const out = (await run(cmd)).trim();
-  return out.includes('FOUND');
+function launchExtractionScrcpy(deviceId) {
+  const args = [];
+  if (deviceId) {
+    args.push('-s', deviceId);
+  }
+  args.push('--max-fps=10', '--new-display=600x400/100', '--start-app=com.iconextractor', '--window-title', 'Extrayendo');
+  console.log(`🔧 Ejecutando (spawn): ${scrcpyExecutable} ${args.join(' ')}`);
+  const child = spawn(scrcpyExecutable, args, {
+    cwd: base,
+    windowsHide: false,
+    stdio: 'ignore'
+  });
+  child.on('error', (error) => {
+    console.error('No se pudo iniciar scrcpy para la extracción de iconos:', error);
+  });
+  return child;
 }
 
-async function waitForDeviceFile(devicePath, { timeoutMs = 120000, intervalMs = 500 } = {}, deviceId) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (await deviceFileExists(devicePath, deviceId)) {
-      return true;
+async function waitForIconExtractorPid(deviceId, { timeoutMs = 5000, intervalMs = 500 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const output = (await run(buildAdbCommand('shell pidof com.iconextractor', deviceId))).trim();
+      if (output) {
+        return output;
+      }
+    } catch (error) {
+      const message = `${error?.message || ''}`;
+      if (message.includes('device offline')) {
+        throw error;
+      }
     }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    await delay(intervalMs);
   }
-  throw new Error(`Timeout esperando ${devicePath}`);
+  throw new Error('No se pudo inicializar Icon Extractor.');
 }
 
-async function pullFileAtomic(devicePath, localPath, deviceId) {
-  const tmpPath = `${localPath}.tmp`;
-  fs.mkdirSync(path.dirname(localPath), { recursive: true });
-  const cmd = buildAdbCommand(`pull "${devicePath}" "${tmpPath}"`, deviceId);
+async function waitForRemoteFileAppearance(remotePath, { timeoutMs, intervalMs, notFoundMessage }, deviceId) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const output = (await run(buildAdbCommand(`shell ls "${remotePath}"`, deviceId))).trim();
+      if (output) {
+        return true;
+      }
+    } catch (error) {
+      const stderr = `${error?.stderr || ''}`;
+      const message = `${error?.message || ''}`;
+      if (!stderr.includes('No such file or directory') && !message.includes('No such file or directory')) {
+        console.warn(`Fallo al comprobar ${remotePath}:`, error?.message || error);
+      }
+    }
+    await delay(intervalMs);
+  }
+  throw new Error(notFoundMessage || `No se encontró ${remotePath}`);
+}
+
+async function pullAppsJson(remoteBase, localAppsPath, deviceId) {
+  fs.mkdirSync(path.dirname(localAppsPath), { recursive: true });
+  const cmd = buildAdbCommand(`pull -a "${path.posix.join(remoteBase, 'apps.json')}" "${localAppsPath}"`, deviceId);
   await run(cmd);
-  try {
-    fs.rmSync(localPath, { force: true });
-  } catch {}
-  fs.renameSync(tmpPath, localPath);
 }
 
-async function pullFolderSkipExisting(deviceDir, localDir, deviceId) {
-  const tmpDir = path.join(os.tmpdir(), `icons_incoming_${Date.now()}`);
-  fs.mkdirSync(tmpDir, { recursive: true });
+async function copyExtractedIcons(remoteBase, deviceId) {
+  const tempDir = path.join(base, 'cache_iconos_tmp');
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {}
+  fs.mkdirSync(tempDir, { recursive: true });
 
-  const pullCmd = buildAdbCommand(`pull "${deviceDir}" "${tmpDir}"`, deviceId);
+  const pullCmd = buildAdbCommand(`pull "${remoteBase}" "${tempDir}"`, deviceId);
   await run(pullCmd);
 
-  const pulledRoot = path.join(tmpDir, path.basename(deviceDir));
-  const sourceDir = fs.existsSync(pulledRoot) ? pulledRoot : tmpDir;
+  const pulledRoot = path.join(tempDir, path.basename(remoteBase));
+  const sourceDir = fs.existsSync(pulledRoot) ? pulledRoot : tempDir;
 
-  fs.mkdirSync(localDir, { recursive: true });
+  fs.mkdirSync(ICON_CACHE_DIR, { recursive: true });
 
   if (process.platform === 'win32') {
-    const robocopy = `robocopy "${sourceDir}" "${localDir}" /E /XC /XN /XO`;
+    const robocopy = `robocopy "${sourceDir}" "${ICON_CACHE_DIR}" /E /XC /XN /XO`;
     await run(robocopy).catch((error) => {
       console.warn('robocopy finalizó con código no cero, se ignora si es benigno:', error?.message || error);
     });
@@ -532,36 +576,73 @@ async function pullFolderSkipExisting(deviceDir, localDir, deviceId) {
         if (entry.isDirectory()) {
           fs.mkdirSync(toPath, { recursive: true });
           copyRecursive(fromPath, toPath);
-        } else if (!fs.existsSync(toPath)) {
-          fs.copyFileSync(fromPath, toPath);
+        } else {
+          fs.mkdirSync(path.dirname(toPath), { recursive: true });
+          if (!fs.existsSync(toPath)) {
+            fs.copyFileSync(fromPath, toPath);
+          }
         }
       }
     };
-    copyRecursive(sourceDir, localDir);
+    copyRecursive(sourceDir, ICON_CACHE_DIR);
   }
 
   try {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(tempDir, { recursive: true, force: true });
   } catch {}
 }
 
-async function finalizeAndCleanup(deviceId) {
-  await run(buildAdbCommand('shell rm -rf "/sdcard/Download/IconExtractor"', deviceId)).catch(() => {});
+async function cleanupExtraction(deviceId, scrcpyProcess) {
+  if (scrcpyProcess && !scrcpyProcess.killed) {
+    try {
+      scrcpyProcess.kill();
+    } catch (error) {
+      console.warn('No se pudo cerrar la ventana de extracción de scrcpy:', error);
+    }
+  }
+  await run(buildAdbCommand('shell rm -r "/sdcard/Download/cache_iconos"', deviceId)).catch(() => {});
   await run(buildAdbCommand('shell am force-stop com.iconextractor', deviceId)).catch(() => {});
 }
 
 async function runIconExtractionFlow(deviceId) {
-  const remoteBase = '/sdcard/Download/IconExtractor';
+  const remoteBase = '/sdcard/Download/cache_iconos';
   const localAppsPath = path.join(ICON_CACHE_DIR, 'apps.json');
   fs.mkdirSync(ICON_CACHE_DIR, { recursive: true });
-  await startHiddenScrcpyAndApp(deviceId);
+
+  if (!(await isIconExtractorInstalled(deviceId))) {
+    await installIconExtractor(deviceId);
+  }
+
+  const scrcpyProcess = launchExtractionScrcpy(deviceId);
+
   try {
-    await waitForDeviceFile(`${remoteBase}/start.flag`, undefined, deviceId);
-    await pullFileAtomic(`${remoteBase}/apps.json`, localAppsPath, deviceId);
-    await waitForDeviceFile(`${remoteBase}/finish.flag`, undefined, deviceId);
-    await pullFolderSkipExisting(remoteBase, ICON_CACHE_DIR, deviceId);
+    await waitForIconExtractorPid(deviceId);
+
+    await run(buildAdbCommand('shell am broadcast -n com.iconextractor/.StartExtractionReceiver -a com.iconextractor.START_EXTRACTION --receiver-foreground', deviceId));
+
+    await waitForRemoteFileAppearance(`${remoteBase}/start.flag`, {
+      timeoutMs: 5000,
+      intervalMs: 500,
+      notFoundMessage: 'No se pudo inicializar la extracción.'
+    }, deviceId);
+
+    await waitForRemoteFileAppearance(`${remoteBase}/apps.json`, {
+      timeoutMs: 10000,
+      intervalMs: 500,
+      notFoundMessage: 'No se encontró la lista de aplicaciones.'
+    }, deviceId);
+
+    await pullAppsJson(remoteBase, localAppsPath, deviceId);
+
+    await waitForRemoteFileAppearance(`${remoteBase}/finish.flag`, {
+      timeoutMs: 10000,
+      intervalMs: 500,
+      notFoundMessage: 'No se pudo completar la extracción de iconos.'
+    }, deviceId);
+
+    await copyExtractedIcons(remoteBase, deviceId);
   } finally {
-    await finalizeAndCleanup(deviceId);
+    await cleanupExtraction(deviceId, scrcpyProcess);
   }
 }
 
