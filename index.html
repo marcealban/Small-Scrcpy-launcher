@@ -344,6 +344,57 @@
     white-space: pre-line;
   }
 
+  .extraction-banner {
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--accent-border-color);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.4;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    -webkit-app-region: no-drag;
+  }
+
+  .extraction-banner.show {
+    display: flex;
+  }
+
+  .extraction-banner-message {
+    white-space: pre-line;
+  }
+
+  .extraction-banner-actions {
+    display: flex;
+    gap: 10px;
+  }
+
+  .extraction-banner button {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent-soft-bg);
+    border: 1px solid var(--accent-border-color);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+    -webkit-app-region: no-drag;
+  }
+
+  .extraction-banner button:hover:not(:disabled) {
+    background: var(--accent-soft-hover-bg);
+    border-color: var(--accent-border-hover-color);
+  }
+
+  .extraction-banner button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
   .wifi-section {
     display: flex;
     flex-direction: column;
@@ -2032,6 +2083,12 @@
       <button id="audioBtn">🔊 Audio</button>
     </div>
     <div id="status">Listo para conectar</div>
+    <div id="extractionBanner" class="extraction-banner" aria-live="polite" hidden>
+      <div id="extractionMessage" class="extraction-banner-message"></div>
+      <div class="extraction-banner-actions">
+        <button type="button" id="extractionContinueBtn">Continuar</button>
+      </div>
+    </div>
     <div class="search-container">
       <div class="search-icon">🔍</div>
       <input id="search" placeholder="Buscar aplicaciones..." />
@@ -2342,6 +2399,9 @@ window.addEventListener('DOMContentLoaded', () => {
   const autoHideToggle = document.getElementById('autoHideToggle');
   const settingsBtn = document.getElementById('settingsBtn');
   const status = document.getElementById('status');
+  const extractionBanner = document.getElementById('extractionBanner');
+  const extractionMessage = document.getElementById('extractionMessage');
+  const extractionContinueBtn = document.getElementById('extractionContinueBtn');
   const search = document.getElementById('search');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
   const frequentSection = document.getElementById('frequentSection');
@@ -2588,6 +2648,73 @@ window.addEventListener('DOMContentLoaded', () => {
 
     if (shouldRestoreFocus) {
       restoreInputFocus(options.focusTarget);
+    }
+  }
+
+  function showExtractionPrompt(message, options = {}) {
+    if (!extractionBanner || !extractionMessage) return;
+    const text = typeof message === 'string' ? message : '';
+    extractionMessage.textContent = text;
+    extractionBanner.hidden = false;
+    extractionBanner.classList.add('show');
+
+    if (extractionContinueBtn) {
+      const requireContinue = Boolean(options.requireContinue);
+      extractionContinueBtn.style.display = requireContinue ? '' : 'none';
+      extractionContinueBtn.disabled = !requireContinue;
+      if (requireContinue) {
+        window.requestAnimationFrame(() => {
+          try {
+            extractionContinueBtn.focus({ preventScroll: true });
+          } catch {
+            extractionContinueBtn.focus();
+          }
+        });
+      }
+    }
+  }
+
+  function hideExtractionPrompt() {
+    if (!extractionBanner) return;
+    extractionBanner.classList.remove('show');
+    extractionBanner.hidden = true;
+    if (extractionMessage) {
+      extractionMessage.textContent = '';
+    }
+    if (extractionContinueBtn) {
+      extractionContinueBtn.disabled = false;
+    }
+  }
+
+  function handleIconExtractionProgress(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    const stage = typeof payload.stage === 'string' ? payload.stage : '';
+    const message = typeof payload.message === 'string' ? payload.message.trim() : '';
+    const requiresUserAction = Boolean(payload.requiresUserAction);
+    const isError = Boolean(payload.isError);
+
+    if (isError) {
+      if (message) {
+        showStatusAndAlert(message);
+      }
+      hideExtractionPrompt();
+      return;
+    }
+
+    if (message) {
+      status.textContent = message;
+    }
+
+    if (requiresUserAction || stage === 'awaiting-permissions') {
+      const bannerMessage = message || 'Por favor acepte los permisos en el dispositivo y dé click en continuar.';
+      showExtractionPrompt(bannerMessage, { requireContinue: true });
+      return;
+    }
+
+    if (stage === 'permissions-confirmed' || stage === 'completed' || stage === 'starting' || stage === 'launching-scrcpy') {
+      hideExtractionPrompt();
+    } else if (stage === 'already-installed' || stage === 'installation-succeeded' || stage === 'waiting-app') {
+      hideExtractionPrompt();
     }
   }
 
@@ -3411,6 +3538,7 @@ window.addEventListener('DOMContentLoaded', () => {
     let offAudioStateChanged = () => {};
     let offAutoHideCommand = () => {};
     let offAutoHidePreferenceChanged = () => {};
+    let offIconExtractionProgress = () => {};
     if (typeof launcher.onScrcpyLifecycleEvent === 'function') {
       const unsubscribe = launcher.onScrcpyLifecycleEvent(handleScrcpyLifecycleEvent);
       if (typeof unsubscribe === 'function') {
@@ -3431,6 +3559,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (typeof launcher.onAudioStateChanged === 'function') {
       offAudioStateChanged = launcher.onAudioStateChanged((state) => updateAudioButtonState(state));
+    }
+    if (typeof launcher.onIconExtractionProgress === 'function') {
+      const unsubscribe = launcher.onIconExtractionProgress(handleIconExtractionProgress);
+      if (typeof unsubscribe === 'function') {
+        offIconExtractionProgress = unsubscribe;
+      }
     }
     if (typeof launcher.onAutoHideCommand === 'function') {
       offAutoHideCommand = launcher.onAutoHideCommand((payload) => {
@@ -3453,6 +3587,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('beforeunload', () => {
       if (typeof offScrcpyLifecycle === 'function') offScrcpyLifecycle();
       if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
+      if (typeof offIconExtractionProgress === 'function') offIconExtractionProgress();
       if (typeof offAutoHideCommand === 'function') offAutoHideCommand();
       if (typeof offAutoHidePreferenceChanged === 'function') offAutoHidePreferenceChanged();
       if (typeof removeThemeListener === 'function') removeThemeListener();
@@ -4277,6 +4412,41 @@ window.addEventListener('DOMContentLoaded', () => {
   async function fetchAndRenderPackages(deviceId) {
     allPackages = [];
     renderLists(allPackages);
+
+    if (typeof launcher === 'undefined') return;
+
+    hideInlineAlert();
+
+    try {
+      await launcher.runIconExtractionFlow(deviceId);
+    } catch (error) {
+      throw error;
+    }
+
+    let extractedApps = [];
+    if (typeof launcher.loadExtractedApps === 'function') {
+      try {
+        const apps = await launcher.loadExtractedApps();
+        if (Array.isArray(apps)) {
+          extractedApps = apps
+            .map((app) => normalizeExtractedApp(app))
+            .filter(Boolean);
+        }
+      } catch (error) {
+        const message = getErrorMessage(error) || 'No se pudo cargar la lista de aplicaciones extraídas.';
+        showStatusAndAlert(message);
+      }
+    }
+
+    allPackages = extractedApps;
+    renderLists(allPackages);
+
+    const summary = extractedApps.length > 0
+      ? `Se encontraron ${extractedApps.length} aplicaciones.`
+      : 'Extracción completada. No se encontraron aplicaciones.';
+
+    status.textContent = summary;
+    return { summary, count: extractedApps.length };
   }
 
   async function activateDevice(deviceId, options = {}) {
@@ -4291,15 +4461,50 @@ window.addEventListener('DOMContentLoaded', () => {
       if (typeof launcher.setCurrentDevice === 'function') {
         await launcher.setCurrentDevice(selectedDevice);
       }
-      await fetchAndRenderPackages(selectedDevice);
+      const extractionResult = await fetchAndRenderPackages(selectedDevice);
       const finalMessage = options.statusMessage || `Dispositivo seleccionado: ${selectedDevice}`;
       if (finalMessage) {
-        status.textContent = finalMessage;
+        const appendedMessage = extractionResult && extractionResult.summary
+          ? `${finalMessage}\n${extractionResult.summary}`
+          : finalMessage;
+        status.textContent = appendedMessage;
       }
     } catch (error) {
-      const message = error && typeof error.message === 'string' ? error.message : String(error);
-      status.textContent = `Error al preparar ${selectedDevice}: ${message}`;
+      const message = getErrorMessage(error);
+      const fallback = `No se pudo preparar ${selectedDevice}.`;
+      const finalMessage = message || fallback;
+      status.textContent = finalMessage;
+      showStatusAndAlert(finalMessage);
     }
+  }
+
+  function normalizeExtractedApp(app) {
+    if (!app || typeof app !== 'object') return null;
+    const pkg = typeof app.package === 'string' && app.package.trim()
+      ? app.package.trim()
+      : typeof app.packageName === 'string' && app.packageName.trim()
+        ? app.packageName.trim()
+        : typeof app.pkg === 'string' && app.pkg.trim()
+          ? app.pkg.trim()
+          : '';
+    if (!pkg) return null;
+
+    const name = typeof app.name === 'string' && app.name.trim()
+      ? app.name.trim()
+      : typeof app.label === 'string' && app.label.trim()
+        ? app.label.trim()
+        : pkg;
+
+    const icon = typeof app.icon === 'string' && app.icon.trim()
+      ? app.icon.trim()
+      : '';
+
+    return {
+      package: pkg,
+      name,
+      icon,
+      processing: false
+    };
   }
 
   // Función para renderizar listas
@@ -4411,6 +4616,23 @@ window.addEventListener('DOMContentLoaded', () => {
       search.value = '';
       search.dispatchEvent(new Event('input', { bubbles: true }));
       search.focus();
+    });
+  }
+
+  if (extractionContinueBtn) {
+    extractionContinueBtn.addEventListener('click', async () => {
+      if (typeof launcher === 'undefined' || typeof launcher.confirmIconExtractionContinue !== 'function') {
+        hideExtractionPrompt();
+        return;
+      }
+      extractionContinueBtn.disabled = true;
+      try {
+        await launcher.confirmIconExtractionContinue();
+      } catch (error) {
+        extractionContinueBtn.disabled = false;
+        const message = getErrorMessage(error) || 'No se pudo continuar con la extracción.';
+        showStatusAndAlert(message);
+      }
     });
   }
 

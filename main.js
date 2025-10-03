@@ -17,6 +17,7 @@ const fs = require('fs');
 const https = require('https');
 const { pipeline } = require('stream');
 const { promisify } = require('util');
+const { pathToFileURL } = require('url');
 const pipelineAsync = promisify(pipeline);
 
 const WINDOW_WIDTH = 416;
@@ -66,6 +67,7 @@ let autoHideCurrentlyVisible = false;
 let cursorBroadcastInterval = null;
 let lastCursorBroadcastPayload = null;
 let awaitingInitialRevealAck = false;
+let pendingIconExtractionContinue = null;
 
 function getSystemAccentColor() {
   if (!systemPreferences || typeof systemPreferences.getAccentColor !== 'function') {
@@ -456,6 +458,56 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sendIconExtractionProgress(payload = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const sanitized = {
+    stage: typeof payload.stage === 'string' ? payload.stage : undefined,
+    message: typeof payload.message === 'string' ? payload.message : undefined,
+    requiresUserAction: Boolean(payload.requiresUserAction),
+    isError: Boolean(payload.isError),
+    timestamp: Date.now()
+  };
+  try {
+    mainWindow.webContents.send('icon-extraction-progress', sanitized);
+  } catch (error) {
+    console.error('No se pudo enviar el progreso de extracción de iconos:', error);
+  }
+}
+
+function waitForIconExtractionContinue() {
+  if (pendingIconExtractionContinue && pendingIconExtractionContinue.promise) {
+    return pendingIconExtractionContinue.promise;
+  }
+
+  let resolvePromise;
+  const promise = new Promise((resolve) => {
+    resolvePromise = resolve;
+  });
+
+  pendingIconExtractionContinue = {
+    resolve: () => {
+      if (resolvePromise) {
+        resolvePromise();
+        resolvePromise = null;
+      }
+    },
+    promise
+  };
+
+  return promise;
+}
+
+function resolveIconExtractionContinue() {
+  if (pendingIconExtractionContinue && typeof pendingIconExtractionContinue.resolve === 'function') {
+    pendingIconExtractionContinue.resolve();
+  }
+  pendingIconExtractionContinue = null;
+}
+
+function clearIconExtractionContinue() {
+  pendingIconExtractionContinue = null;
+}
+
 async function isIconExtractorInstalled(deviceId) {
   const baseCommand = buildAdbCommand('shell pm list packages', deviceId);
   const command = process.platform === 'win32'
@@ -592,6 +644,108 @@ async function copyExtractedIcons(remoteBase, deviceId) {
   } catch {}
 }
 
+function iconPathToFileUrl(rawPath, pkg) {
+  const candidates = [];
+  if (typeof rawPath === 'string' && rawPath.trim()) {
+    const normalized = rawPath.trim().replace(/\\/g, path.sep);
+    if (normalized.startsWith('file://')) {
+      try {
+        return new URL(normalized).href;
+      } catch {
+        /* ignore invalid url */
+      }
+    }
+    const absolute = path.isAbsolute(normalized)
+      ? normalized
+      : path.join(ICON_CACHE_DIR, normalized);
+    candidates.push(absolute);
+  }
+
+  if (pkg && typeof pkg === 'string' && pkg.trim()) {
+    const cleanPkg = pkg.trim();
+    candidates.push(path.join(ICON_CACHE_DIR, `${cleanPkg}.png`));
+    candidates.push(path.join(ICON_CACHE_DIR, cleanPkg, 'icon.png'));
+  }
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const stats = fs.statSync(candidate);
+      if (stats && stats.isFile()) {
+        return pathToFileURL(candidate).href;
+      }
+    } catch {
+      /* ignore missing files */
+    }
+  }
+
+  return undefined;
+}
+
+async function readExtractedAppsFromDisk() {
+  const appsPath = path.join(ICON_CACHE_DIR, 'apps.json');
+  let raw;
+  try {
+    raw = await fsp.readFile(appsPath, 'utf8');
+  } catch (error) {
+    const err = new Error('No se pudo leer la lista de aplicaciones extraídas.');
+    err.cause = error;
+    throw err;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const err = new Error('No se pudo interpretar la lista de aplicaciones extraídas.');
+    err.cause = error;
+    throw err;
+  }
+
+  const list = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.apps)
+      ? parsed.apps
+      : [];
+
+  return list
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object') return null;
+      const pkg = typeof entry.package === 'string' && entry.package.trim()
+        ? entry.package.trim()
+        : typeof entry.packageName === 'string' && entry.packageName.trim()
+          ? entry.packageName.trim()
+          : typeof entry.pkg === 'string' && entry.pkg.trim()
+            ? entry.pkg.trim()
+            : '';
+      if (!pkg) return null;
+
+      const name = typeof entry.name === 'string' && entry.name.trim()
+        ? entry.name.trim()
+        : typeof entry.label === 'string' && entry.label.trim()
+          ? entry.label.trim()
+          : pkg;
+
+      const iconCandidate = typeof entry.icon === 'string' && entry.icon.trim()
+        ? entry.icon
+        : typeof entry.iconPath === 'string' && entry.iconPath.trim()
+          ? entry.iconPath
+          : typeof entry.path === 'string' && entry.path.trim()
+            ? entry.path
+            : '';
+
+      const icon = iconPathToFileUrl(iconCandidate, pkg);
+
+      return {
+        package: pkg,
+        name,
+        icon,
+        processing: false
+      };
+    })
+    .filter(Boolean);
+}
+
 async function cleanupExtraction(deviceId, scrcpyProcess) {
   if (scrcpyProcess && !scrcpyProcess.killed) {
     try {
@@ -609,16 +763,80 @@ async function runIconExtractionFlow(deviceId) {
   const localAppsPath = path.join(ICON_CACHE_DIR, 'apps.json');
   fs.mkdirSync(ICON_CACHE_DIR, { recursive: true });
 
-  if (!(await isIconExtractorInstalled(deviceId))) {
-    await installIconExtractor(deviceId);
-  }
+  sendIconExtractionProgress({
+    stage: 'starting',
+    message: 'Preparando extracción de iconos...'
+  });
 
-  const scrcpyProcess = launchExtractionScrcpy(deviceId);
+  let scrcpyProcess = null;
 
   try {
+    sendIconExtractionProgress({
+      stage: 'checking-installation',
+      message: 'Verificando Icon Extractor en el dispositivo...'
+    });
+
+    const isInstalled = await isIconExtractorInstalled(deviceId);
+
+    if (!isInstalled) {
+      sendIconExtractionProgress({
+        stage: 'installing',
+        message: 'Instalando Icon Extractor en el dispositivo...'
+      });
+
+      await installIconExtractor(deviceId);
+
+      sendIconExtractionProgress({
+        stage: 'installation-succeeded',
+        message: 'Icon Extractor instalado correctamente.'
+      });
+
+      await run(buildAdbCommand('shell am start -n com.iconextractor/.MainActivity', deviceId));
+
+      sendIconExtractionProgress({
+        stage: 'awaiting-permissions',
+        message: 'Por favor acepte los permisos en el dispositivo y dé click en continuar.',
+        requiresUserAction: true
+      });
+
+      await waitForIconExtractionContinue();
+
+      sendIconExtractionProgress({
+        stage: 'permissions-confirmed',
+        message: 'Continuando con la extracción...'
+      });
+    } else {
+      sendIconExtractionProgress({
+        stage: 'already-installed',
+        message: 'Icon Extractor ya está disponible en el dispositivo.'
+      });
+    }
+
+    sendIconExtractionProgress({
+      stage: 'launching-scrcpy',
+      message: 'Iniciando entorno de extracción...'
+    });
+
+    scrcpyProcess = launchExtractionScrcpy(deviceId);
+
+    sendIconExtractionProgress({
+      stage: 'waiting-app',
+      message: 'Esperando que Icon Extractor inicie...'
+    });
+
     await waitForIconExtractorPid(deviceId);
 
+    sendIconExtractionProgress({
+      stage: 'triggering-extraction',
+      message: 'Iniciando extracción de iconos...'
+    });
+
     await run(buildAdbCommand('shell am broadcast -n com.iconextractor/.StartExtractionReceiver -a com.iconextractor.START_EXTRACTION --receiver-foreground', deviceId));
+
+    sendIconExtractionProgress({
+      stage: 'waiting-start-flag',
+      message: 'Esperando confirmación de inicio de extracción...'
+    });
 
     await waitForRemoteFileAppearance(`${remoteBase}/start.flag`, {
       timeoutMs: 5000,
@@ -626,13 +844,28 @@ async function runIconExtractionFlow(deviceId) {
       notFoundMessage: 'No se pudo inicializar la extracción.'
     }, deviceId);
 
+    sendIconExtractionProgress({
+      stage: 'waiting-apps-json',
+      message: 'Esperando lista de aplicaciones...'
+    });
+
     await waitForRemoteFileAppearance(`${remoteBase}/apps.json`, {
       timeoutMs: 10000,
       intervalMs: 500,
       notFoundMessage: 'No se encontró la lista de aplicaciones.'
     }, deviceId);
 
+    sendIconExtractionProgress({
+      stage: 'pulling-apps',
+      message: 'Copiando lista de aplicaciones...'
+    });
+
     await pullAppsJson(remoteBase, localAppsPath, deviceId);
+
+    sendIconExtractionProgress({
+      stage: 'waiting-finish-flag',
+      message: 'Esperando finalización de la extracción...'
+    });
 
     await waitForRemoteFileAppearance(`${remoteBase}/finish.flag`, {
       timeoutMs: 10000,
@@ -640,8 +873,27 @@ async function runIconExtractionFlow(deviceId) {
       notFoundMessage: 'No se pudo completar la extracción de iconos.'
     }, deviceId);
 
+    sendIconExtractionProgress({
+      stage: 'copying-icons',
+      message: 'Copiando iconos al equipo...'
+    });
+
     await copyExtractedIcons(remoteBase, deviceId);
+
+    sendIconExtractionProgress({
+      stage: 'completed',
+      message: 'Extracción completada exitosamente.'
+    });
+  } catch (error) {
+    resolveIconExtractionContinue();
+    sendIconExtractionProgress({
+      stage: 'error',
+      message: error?.message || 'No se pudo completar la extracción de iconos.',
+      isError: true
+    });
+    throw error;
   } finally {
+    clearIconExtractionContinue();
     await cleanupExtraction(deviceId, scrcpyProcess);
   }
 }
@@ -2155,6 +2407,16 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
 ipcMain.handle('run-icon-extraction-flow', async (_event, deviceId) => {
   await runIconExtractionFlow(deviceId || currentDevice || '');
   return true;
+});
+
+ipcMain.handle('icon-extraction-continue', async () => {
+  resolveIconExtractionContinue();
+  return true;
+});
+
+ipcMain.handle('load-extracted-apps', async () => {
+  const apps = await readExtractedAppsFromDisk();
+  return apps;
 });
 
 ipcMain.handle('launch-app', async (event, pkg, config) => {
