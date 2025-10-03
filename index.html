@@ -181,6 +181,10 @@
     gap: 6px;
   }
 
+  body.auto-hide-enabled .window-controls {
+    display: none;
+  }
+
   .window-control {
     cursor: pointer;
     font-weight: 600;
@@ -2008,6 +2012,33 @@
     cursor: pointer;
   }
 
+  .select-option {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .select-option label {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .select-option select {
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .select-option select:focus {
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: 2px;
+  }
+
   /* Scrollbar personalizado estilo Windows 11 */
   #lists::-webkit-scrollbar {
     width: 12px;
@@ -2240,6 +2271,14 @@
       </button>
 
       <div class="save-options">
+        <div class="select-option">
+          <label for="vdCloseBehavior">Comportamiento al cerrar</label>
+          <select id="vdCloseBehavior">
+            <option value="inherit">Usar configuración global</option>
+            <option value="keep">Mantener aplicación abierta</option>
+            <option value="close">Cerrar aplicación</option>
+          </select>
+        </div>
         <div class="checkbox-option">
           <input type="checkbox" id="saveForThisApp">
           <label for="saveForThisApp">Guardar configuración para esta app</label>
@@ -3192,6 +3231,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const heightInput = document.getElementById('heightInput');
   const densityInput = document.getElementById('densityInput');
   const executeBtn = document.getElementById('executeBtn');
+  const vdCloseBehavior = document.getElementById('vdCloseBehavior');
   const saveForThisApp = document.getElementById('saveForThisApp');
   const saveForAllApps = document.getElementById('saveForAllApps');
 
@@ -4249,6 +4289,11 @@ window.addEventListener('DOMContentLoaded', () => {
     verticalBtn.disabled = false;
     saveForThisApp.checked = false;
     saveForAllApps.checked = false;
+    if (typeof pref.keepAppOpenOnClose !== 'undefined') {
+      setSelectedKeepPreference(pref.keepAppOpenOnClose);
+    } else {
+      setSelectedKeepPreference(null);
+    }
   }
 
   // Event listeners del modal
@@ -4287,6 +4332,31 @@ window.addEventListener('DOMContentLoaded', () => {
     contextMenu.style.top = `${adjustedY}px`;
   }
 
+  function setSelectedKeepPreference(value) {
+    if (!vdCloseBehavior) return;
+    if (value === true || value === 'keep') {
+      vdCloseBehavior.value = 'keep';
+      return;
+    }
+    if (value === false || value === 'close') {
+      vdCloseBehavior.value = 'close';
+      return;
+    }
+    vdCloseBehavior.value = 'inherit';
+  }
+
+  function getSelectedKeepPreference() {
+    if (!vdCloseBehavior) return null;
+    const value = vdCloseBehavior.value;
+    if (value === 'keep') {
+      return true;
+    }
+    if (value === 'close') {
+      return false;
+    }
+    return null;
+  }
+
   contextMenu.addEventListener('click', async (e) => {
     const option = typeof e.composedPath === 'function'
       ? e.composedPath().find(node => node instanceof HTMLElement && node.dataset && node.dataset.action)
@@ -4318,6 +4388,10 @@ window.addEventListener('DOMContentLoaded', () => {
       saveForAll: saveForAllApps.checked,
       appName: currentAppName || currentAppPackage
     };
+    const keepPreference = getSelectedKeepPreference();
+    if (keepPreference !== null) {
+      config.keepAppOpenOnClose = keepPreference;
+    }
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
   });
@@ -4330,6 +4404,10 @@ window.addEventListener('DOMContentLoaded', () => {
       saveForAll: saveForAllApps.checked,
       appName: currentAppName || currentAppPackage
     };
+    const keepPreference = getSelectedKeepPreference();
+    if (keepPreference !== null) {
+      config.keepAppOpenOnClose = keepPreference;
+    }
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
   });
@@ -4343,6 +4421,10 @@ window.addEventListener('DOMContentLoaded', () => {
       saveForAll: saveForAllApps.checked,
       appName: currentAppName || currentAppPackage
     };
+    const keepPreference = getSelectedKeepPreference();
+    if (keepPreference !== null) {
+      config.keepAppOpenOnClose = keepPreference;
+    }
     launchApp(currentAppPackage, config);
     appConfigModal.classList.remove('show');
   });
