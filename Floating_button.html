@@ -339,6 +339,13 @@
             }
         });
 
+        button.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            if (window.floatingButton && typeof window.floatingButton.showContextMenu === 'function') {
+                window.floatingButton.showContextMenu();
+            }
+        });
+
         setWindowInteractivity(false);
 
         function updateAutoHideEnabled(enabled) {

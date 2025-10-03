@@ -33,5 +33,8 @@ contextBridge.exposeInMainWorld('floatingButton', {
   },
   reportInitialRevealComplete: () => {
     ipcRenderer.send('floating-button-initial-reveal-complete');
+  },
+  showContextMenu: () => {
+    ipcRenderer.send('floating-button-context-menu');
   }
 });

@@ -178,30 +178,47 @@ function handleTrayActivation() {
   ensureFloatingButtonHierarchy();
 }
 
+function buildTrayMenuTemplate() {
+  return [
+    {
+      label: 'Configuración',
+      click: () => {
+        createSettingsWindow();
+      }
+    },
+    {
+      label: 'Atajos de teclado',
+      click: () => {
+        createShortcutsWindow();
+      }
+    },
+    { type: 'separator' },
+    {
+      label: 'Salir',
+      click: () => {
+        initiateAppQuit();
+      }
+    }
+  ];
+}
+
+function popupTrayContextMenu(sourceWindow) {
+  try {
+    ensureTray();
+    const menu = Menu.buildFromTemplate(buildTrayMenuTemplate());
+    const windowOption = sourceWindow && !sourceWindow.isDestroyed() ? sourceWindow : mainWindow;
+    menu.popup({
+      window: windowOption && !windowOption.isDestroyed() ? windowOption : undefined
+    });
+  } catch (error) {
+    console.error('No se pudo mostrar el menú de la bandeja:', error);
+  }
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   try {
-    const menu = Menu.buildFromTemplate([
-      {
-        label: 'Configuración',
-        click: () => {
-          createSettingsWindow();
-        }
-      },
-      {
-        label: 'Atajos de teclado',
-        click: () => {
-          createShortcutsWindow();
-        }
-      },
-      { type: 'separator' },
-      {
-        label: 'Salir',
-        click: () => {
-          initiateAppQuit();
-        }
-      }
-    ]);
+    const menu = Menu.buildFromTemplate(buildTrayMenuTemplate());
     tray.setContextMenu(menu);
   } catch (error) {
     console.error('No se pudo actualizar el menú de la bandeja:', error);
@@ -868,7 +885,7 @@ async function runIconExtractionFlow(deviceId) {
     });
 
     await waitForRemoteFileAppearance(`${remoteBase}/finish.flag`, {
-      timeoutMs: 30000,
+      timeoutMs: 60000,
       intervalMs: 500,
       notFoundMessage: 'No se pudo completar la extracción de iconos.'
     }, deviceId);
@@ -1526,6 +1543,32 @@ function buildWindowTitleArgs(title) {
   const normalized = title.trim().replace(/\s+/g, ' ');
   if (!normalized) return [];
   return ['--window-title', normalized];
+}
+
+function normalizeKeepAppOpenPreference(value) {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    if (value > 0) return true;
+    if (value === 0) return false;
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (!normalized || normalized === 'inherit' || normalized === 'default' || normalized === 'global') {
+      return null;
+    }
+    if (['keep', 'mantener', 'stay', 'true', '1', 'open', 'mantener-abierta'].includes(normalized)) {
+      return true;
+    }
+    if (['close', 'cerrar', 'destroy', 'false', '0'].includes(normalized)) {
+      return false;
+    }
+  }
+  return null;
 }
 
 function sanitizeGlobalSettings(settings = {}) {
@@ -2203,6 +2246,12 @@ ipcMain.on('floating-button-clicked', () => {
   mainWindow.webContents.send('auto-hide-command', { type: 'show' });
 });
 
+ipcMain.on('floating-button-context-menu', () => {
+  if (!autoHideModeEnabled) return;
+  if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
+  popupTrayContextMenu(floatingButtonWindow);
+});
+
 ipcMain.handle('request-initial-auto-hide-reveal', async () => {
   if (!autoHideModeEnabled) return false;
 
@@ -2424,16 +2473,54 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   const prefs = readPrefs();
   const globalSettings = extractGlobalSettings(prefs);
   cachedGlobalSettings = globalSettings;
+  const configKeepPreference = normalizeKeepAppOpenPreference(config.keepAppOpenOnClose);
+
+  const buildStoredPreferencePayload = () => {
+    const payload = {};
+    if (typeof config.orientation === 'string' && config.orientation) {
+      payload.orientation = config.orientation;
+    }
+    if (config.width !== undefined) {
+      payload.width = config.width;
+    }
+    if (config.height !== undefined) {
+      payload.height = config.height;
+    }
+    if (config.density !== undefined) {
+      payload.density = config.density;
+    }
+    if (typeof configKeepPreference === 'boolean') {
+      payload.keepAppOpenOnClose = configKeepPreference;
+    }
+    return payload;
+  };
+
+  const applyPreferenceSave = (key) => {
+    const payload = buildStoredPreferencePayload();
+    if (Object.keys(payload).length === 0) {
+      if (Object.prototype.hasOwnProperty.call(prefs, key)) {
+        delete prefs[key];
+        return true;
+      }
+      return false;
+    }
+    prefs[key] = payload;
+    return true;
+  };
+
+  let prefsChanged = false;
   if (config.saveForThis) {
-    prefs[pkg] = { orientation: config.orientation, width: config.width, height: config.height, density: config.density };
-    writePrefs(prefs);
+    prefsChanged = applyPreferenceSave(pkg) || prefsChanged;
   }
   if (config.saveForAll) {
-    prefs['*'] = { orientation: config.orientation, width: config.width, height: config.height, density: config.density };
+    prefsChanged = applyPreferenceSave('*') || prefsChanged;
+  }
+  if (prefsChanged) {
     writePrefs(prefs);
   }
 
   const pref = prefs[pkg] || prefs['*'] || {};
+  const prefKeepPreference = normalizeKeepAppOpenPreference(pref.keepAppOpenOnClose);
   const orientation = config.orientation || pref.orientation;
   let width = config.width || pref.width;
   let height = config.height || pref.height;
@@ -2459,7 +2546,13 @@ ipcMain.handle('launch-app', async (event, pkg, config) => {
   if (globalSettings.preventDeviceSleep !== false) {
     args.push('--stay-awake');
   }
-  if (globalSettings.closeOnVdClose !== false) {
+  const keepAppOpenOnClose =
+    typeof configKeepPreference === 'boolean'
+      ? configKeepPreference
+      : typeof prefKeepPreference === 'boolean'
+        ? prefKeepPreference
+        : globalSettings.closeOnVdClose !== false;
+  if (keepAppOpenOnClose) {
     args.push('--no-vd-destroy-content');
   }
   if (device) args.push('-s', device);
