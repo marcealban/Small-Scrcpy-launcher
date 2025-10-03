@@ -18,8 +18,6 @@ const fs = require('fs');
 const https = require('https');
 const { pipeline } = require('stream');
 const { promisify } = require('util');
-const { pathToFileURL } = require('url');
-
 const pipelineAsync = promisify(pipeline);
 
 const WINDOW_WIDTH = 416;
@@ -35,15 +33,8 @@ let isAppQuitting = false;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
-const aapt2 = process.platform === 'win32' ? `"${path.join(base, 'aapt2.exe')}"` : 'aapt2';
-const aapt2ExecutablePath = process.platform === 'win32' ? path.join(base, 'aapt2.exe') : 'aapt2';
 const ICON_CACHE_DIR = path.join(base, 'cache_iconos');
 let PREF_PATH;
-let appLabelCache = null;
-const labelQueue = [];
-const queuedLabelPackages = new Set();
-let isProcessingLabels = false;
-const TEMP_APK_NAME = '__tmp_app_label.apk';
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
   mirrorBitRate: 10,
@@ -57,8 +48,6 @@ const DEFAULT_GLOBAL_SETTINGS = {
 const fsp = fs.promises;
 const resourcesDir = path.join(__dirname, 'Resources');
 const ICON_PATH = path.join(resourcesDir, 'icon.png');
-const AAPT2_FILENAME = 'aapt2.exe';
-
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
 const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
 const SCRCPY_DOWNLOAD_IDENTIFIER = 'scrcpy-win64';
@@ -430,38 +419,6 @@ async function ensureResourceFile(fileName) {
   }
 }
 
-function resolveCachedIcon(packageName) {
-  const pkg = typeof packageName === 'string' ? packageName.trim() : '';
-  if (!pkg) return null;
-
-  const iconPath = path.join(ICON_CACHE_DIR, `${pkg}.png`);
-  try {
-    fs.accessSync(iconPath, fs.constants.F_OK);
-  } catch {
-    return null;
-  }
-
-  try {
-    return pathToFileURL(iconPath).href;
-  } catch (error) {
-    console.error(`No se pudo convertir el icono para ${pkg} a URL:`, error);
-    return null;
-  }
-}
-
-async function fetchLauncherPackageNames(deviceId) {
-  const override = typeof deviceId === 'string' ? deviceId.trim() : '';
-  const adbShell = buildAdbCommand('shell "cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.LAUNCHER --brief"', override);
-  const cmd =
-    `${adbShell} | ` +
-    `powershell -noprofile -command "$input | ForEach-Object { ($_ -split '/')[0] } | Sort-Object -Unique"`;
-  const out = await run(cmd);
-  return out
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => /^[\w\.]+$/.test(l));
-}
-
 function run(command, options = {}) {
   const execOptions = {
     cwd: base,
@@ -605,15 +562,6 @@ async function runIconExtractionFlow(deviceId) {
     await pullFolderSkipExisting(remoteBase, ICON_CACHE_DIR, deviceId);
   } finally {
     await finalizeAndCleanup(deviceId);
-  }
-}
-
-async function ensureAapt2Available() {
-  if (process.platform !== 'win32') return;
-  try {
-    await ensureResourceFile(AAPT2_FILENAME);
-  } catch (error) {
-    console.error('No se pudo asegurar la presencia de aapt2.exe:', error);
   }
 }
 
@@ -1876,7 +1824,6 @@ function createShortcutsWindow() {
 
 app.whenReady().then(async () => {
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
-  await ensureAapt2Available();
   createWindow();
   createFloatingButtonWindow();
   broadcastThemeUpdate();
@@ -1985,129 +1932,12 @@ function writePrefs(prefs) {
   fs.writeFileSync(PREF_PATH, JSON.stringify(prefs, null, 2));
 }
 
-function getAppLabelCache() {
-  if (appLabelCache) return appLabelCache;
-  const prefs = readPrefs();
-  appLabelCache = { ...(prefs.__appLabels || {}) };
-  return appLabelCache;
-}
-
-function persistAppLabels(labels) {
-  const prefs = readPrefs();
-  prefs.__appLabels = labels;
-  writePrefs(prefs);
-  appLabelCache = labels;
-}
-
-function getCachedLabel(pkg) {
-  return getAppLabelCache()[pkg];
-}
-
-function rememberAppLabel(pkg, label) {
-  if (!pkg || !label) return;
-  const labels = { ...getAppLabelCache() };
-  if (labels[pkg] === label) return;
-  labels[pkg] = label;
-  persistAppLabels(labels);
-}
-
 function buildAdbCommand(args, deviceOverride) {
   const override = typeof deviceOverride === 'string' ? deviceOverride.trim() : '';
   const activeDevice = override || (typeof currentDevice === 'string' ? currentDevice.trim() : '');
   const deviceArgs = activeDevice ? ` -s ${activeDevice}` : '';
   return `${adb}${deviceArgs} ${args}`;
 }
-
-function queueAppLabels(packages = []) {
-  const labels = getAppLabelCache();
-  packages.forEach(pkg => {
-    if (!pkg || labels[pkg] || queuedLabelPackages.has(pkg)) return;
-    queuedLabelPackages.add(pkg);
-    labelQueue.push(pkg);
-  });
-  processLabelQueue();
-}
-
-async function processLabelQueue() {
-  if (isProcessingLabels) return;
-  isProcessingLabels = true;
-  while (labelQueue.length) {
-    const pkg = labelQueue.shift();
-    queuedLabelPackages.delete(pkg);
-    if (!pkg || getCachedLabel(pkg)) continue;
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('package-label-started', pkg);
-    }
-
-    let label = null;
-    try {
-      label = await extractLabelForPackage(pkg);
-      if (label) {
-        rememberAppLabel(pkg, label);
-      }
-    } catch (error) {
-      console.error(`Failed to extract label for ${pkg}:`, error);
-    }
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('package-label-updated', {
-        package: pkg,
-        name: label || pkg,
-        success: Boolean(label)
-      });
-    }
-  }
-  isProcessingLabels = false;
-}
-
-async function extractLabelForPackage(pkg) {
-  const tempApkPath = path.join(base, TEMP_APK_NAME);
-  try {
-    const pathOutput = await run(buildAdbCommand(`shell pm path ${pkg}`));
-    const lines = pathOutput
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(Boolean);
-    if (!lines.length) return null;
-    const remoteLine = lines.find(line => line.includes('base.apk')) || lines[0];
-    if (!remoteLine) return null;
-    const remotePath = remoteLine.startsWith('package:') ? remoteLine.slice('package:'.length).trim() : remoteLine;
-    if (!remotePath) return null;
-
-    try {
-      if (fs.existsSync(tempApkPath)) fs.unlinkSync(tempApkPath);
-    } catch {
-      // ignore
-    }
-
-    await run(buildAdbCommand(`pull "${remotePath}" "${TEMP_APK_NAME}"`));
-    if (!fs.existsSync(tempApkPath)) return null;
-
-    const dumpOutput = await run(`${aapt2} dump badging "${TEMP_APK_NAME}"`);
-    return parseLabelFromDump(dumpOutput);
-  } finally {
-    try {
-      if (fs.existsSync(tempApkPath)) fs.unlinkSync(tempApkPath);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function parseLabelFromDump(output) {
-  if (!output) return null;
-  const lines = output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const spanishLine = lines.find((line) => /^application-label-es(?:[-_][\w-]+)?:'/.test(line));
-  const genericLine = lines.find((line) => line.startsWith("application-label:'"));
-  const anyLocaleLine = lines.find((line) => /^application-label-[\w-]+:'/.test(line));
-  const line = spanishLine || genericLine || anyLocaleLine;
-  if (!line) return null;
-  const match = line.match(/:'((?:\\'|[^'])*)'/);
-  if (!match) return null;
-  return match[1].replace(/\\'/g, "'");
-}
-
 
 ipcMain.handle('scrcpy-start-update', async () => {
   if (ongoingScrcpyDownload) {
@@ -2239,28 +2069,6 @@ ipcMain.handle('set-current-device', async (_event, deviceId) => {
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
   return await run(`${adb} connect ${ip}:${port}`);
-});
-
-ipcMain.handle('list-packages', async (_event, deviceId) => {
-  const packages = await fetchLauncherPackageNames(deviceId);
-  const labels = getAppLabelCache();
-  const apps = packages.map(pkg => {
-    const label = labels[pkg];
-    const icon = resolveCachedIcon(pkg);
-    return {
-      package: pkg,
-      name: label || pkg,
-      hasLabel: Boolean(label),
-      icon,
-      hasIcon: Boolean(icon)
-    };
-  });
-  const missing = packages.filter(pkg => !labels[pkg]);
-  if (missing.length) {
-    const pendingPackages = [...missing];
-    setTimeout(() => queueAppLabels(pendingPackages), 0);
-  }
-  return apps;
 });
 
 ipcMain.handle('run-icon-extraction-flow', async (_event, deviceId) => {
