@@ -3479,6 +3479,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function hideAutoHideWindow(options = {}) {
+    closeAppConfigModal();
     if (!autoHideEnabled || !windowElement) return;
     const immediate = Boolean(options.immediate);
     const skipNotify = Boolean(options.skipNotify);
@@ -3702,7 +3703,7 @@ window.addEventListener('DOMContentLoaded', () => {
         shortcutsModal.classList.remove('show');
         handled = true;
       } else if (appConfigModal.classList.contains('show')) {
-        appConfigModal.classList.remove('show');
+        closeAppConfigModal();
         handled = true;
       } else if (retryModal.classList.contains('show')) {
         hideRetryModal();
@@ -4296,14 +4297,21 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function closeAppConfigModal() {
+    if (!appConfigModal) return;
+    if (appConfigModal.classList.contains('show')) {
+      appConfigModal.classList.remove('show');
+    }
+  }
+
   // Event listeners del modal
   modalClose.addEventListener('click', () => {
-    appConfigModal.classList.remove('show');
+    closeAppConfigModal();
   });
 
   appConfigModal.addEventListener('click', (e) => {
     if (e.target === appConfigModal) {
-      appConfigModal.classList.remove('show');
+      closeAppConfigModal();
     }
   });
 
@@ -4393,7 +4401,7 @@ window.addEventListener('DOMContentLoaded', () => {
       config.keepAppOpenOnClose = keepPreference;
     }
     launchApp(currentAppPackage, config);
-    appConfigModal.classList.remove('show');
+    closeAppConfigModal();
   });
 
   verticalBtn.addEventListener('click', () => {
@@ -4409,7 +4417,7 @@ window.addEventListener('DOMContentLoaded', () => {
       config.keepAppOpenOnClose = keepPreference;
     }
     launchApp(currentAppPackage, config);
-    appConfigModal.classList.remove('show');
+    closeAppConfigModal();
   });
 
   executeBtn.addEventListener('click', () => {
@@ -4426,7 +4434,7 @@ window.addEventListener('DOMContentLoaded', () => {
       config.keepAppOpenOnClose = keepPreference;
     }
     launchApp(currentAppPackage, config);
-    appConfigModal.classList.remove('show');
+    closeAppConfigModal();
   });
 
   // Monitor changes in resolution inputs
