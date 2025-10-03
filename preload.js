@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('launcher', {
   launchApp: (pkg, config) => ipcRenderer.invoke('launch-app', pkg, config),
   getPreferences: (pkg) => ipcRenderer.invoke('get-preferences', pkg),
   resetPreferences: (pkg) => ipcRenderer.invoke('reset-preferences', pkg),
+  runIconExtractionFlow: (deviceId) => ipcRenderer.invoke('run-icon-extraction-flow', deviceId),
+  loadExtractedApps: () => ipcRenderer.invoke('load-extracted-apps'),
   mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
   activateAudio: () => ipcRenderer.invoke('activate-audio'),
   setAutoHideEnabled: (enabled) => ipcRenderer.invoke('set-auto-hide-enabled', Boolean(enabled)),
@@ -65,6 +67,13 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('audio-state-changed', subscription);
     return () => ipcRenderer.removeListener('audio-state-changed', subscription);
   },
+  onIconExtractionProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, payload) => callback(payload);
+    ipcRenderer.on('icon-extraction-progress', subscription);
+    return () => ipcRenderer.removeListener('icon-extraction-progress', subscription);
+  },
+  confirmIconExtractionContinue: () => ipcRenderer.invoke('icon-extraction-continue'),
   onAutoHideCommand: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const subscription = (_event, payload) => callback(payload);
