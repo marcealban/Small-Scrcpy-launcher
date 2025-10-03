@@ -94,6 +94,7 @@
         let lastDisplayBounds = null;
         let initialRevealInProgress = false;
         let awaitingInitialRevealAck = false;
+        let windowInteractive = null;
 
         buttonImage.addEventListener('load', () => {
             canvas = document.createElement('canvas');
@@ -144,6 +145,15 @@
             }
         }
 
+        function updateWindowInteractivity(enabled) {
+            const normalized = Boolean(enabled);
+            if (normalized === windowInteractive) {
+                return;
+            }
+            windowInteractive = normalized;
+            setWindowInteractivity(normalized);
+        }
+
         function reportInitialRevealComplete() {
             if (!awaitingInitialRevealAck) {
                 return;
@@ -164,7 +174,7 @@
             isHiding = false;
             initialRevealInProgress = false;
             awaitingInitialRevealAck = false;
-            setWindowInteractivity(false);
+            updateWindowInteractivity(false);
         }
 
         function applyVisibleState() {
@@ -173,7 +183,7 @@
             button.classList.add('visible');
             isVisible = true;
             isHiding = false;
-            setWindowInteractivity(true);
+            updateWindowInteractivity(true);
         }
 
         function showButton(options = {}) {
@@ -224,6 +234,7 @@
             if (hideDelay <= 0) {
                 isHiding = true;
                 button.classList.remove('visible');
+                updateWindowInteractivity(false);
             } else {
                 hideTimeout = setTimeout(() => {
                     if (shouldHoldOpenForCursor()) {
@@ -232,6 +243,7 @@
                     }
                     isHiding = true;
                     button.classList.remove('visible');
+                    updateWindowInteractivity(false);
                 }, hideDelay);
             }
         }
@@ -243,7 +255,7 @@
             if (button.classList.contains('visible')) {
                 isVisible = true;
                 isHiding = false;
-                setWindowInteractivity(true);
+                updateWindowInteractivity(true);
                 if (awaitingInitialRevealAck) {
                     reportInitialRevealComplete();
                 }
@@ -252,7 +264,7 @@
                 isHiding = false;
                 initialRevealInProgress = false;
                 awaitingInitialRevealAck = false;
-                setWindowInteractivity(false);
+                updateWindowInteractivity(false);
             }
         });
 
@@ -324,7 +336,13 @@
                 return;
             }
 
-            if (isCursorOverButton(x, y)) {
+            const cursorOverButton = isCursorOverButton(x, y);
+
+            if (isVisible && !pinnedByLauncher) {
+                updateWindowInteractivity(cursorOverButton);
+            }
+
+            if (cursorOverButton) {
                 clearTimeout(hideTimeout);
                 hideTimeout = null;
                 return;
@@ -346,7 +364,7 @@
             }
         });
 
-        setWindowInteractivity(false);
+        updateWindowInteractivity(false);
 
         function updateAutoHideEnabled(enabled) {
             autoHideEnabled = Boolean(enabled);
