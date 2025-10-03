@@ -3206,8 +3206,6 @@ window.addEventListener('DOMContentLoaded', () => {
   let autoHideAnimationState = 'idle';
   let autoHideTransitionAttached = false;
   let lastReportedAutoHideVisibility = null;
-  const pendingProcessingPackages = new Set();
-  const pendingLabelUpdates = new Map();
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
   const eventTargetsContextMenu = (event) => {
     if (!event) return false;
@@ -3410,8 +3408,6 @@ window.addEventListener('DOMContentLoaded', () => {
       });
     }
     let offScrcpyLifecycle = () => {};
-    let offLabelStarted = () => {};
-    let offLabelUpdated = () => {};
     let offAudioStateChanged = () => {};
     let offAutoHideCommand = () => {};
     let offAutoHidePreferenceChanged = () => {};
@@ -3454,78 +3450,8 @@ window.addEventListener('DOMContentLoaded', () => {
         persistAutoHideSetting(nextValue);
       });
     }
-    if (typeof launcher.onPackageLabelStarted === 'function') {
-      offLabelStarted = launcher.onPackageLabelStarted((pkg) => {
-        if (!pkg) return;
-        let changed = false;
-        let found = false;
-        allPackages = allPackages.map(app => {
-          if (!app || typeof app !== 'object') return app;
-          const shouldProcess = app.package === pkg;
-          if (shouldProcess) found = true;
-          if (app.processing !== shouldProcess) {
-            changed = true;
-            return { ...app, processing: shouldProcess };
-          }
-          return app;
-        });
-        if (!found) {
-          pendingProcessingPackages.add(pkg);
-        } else {
-          pendingProcessingPackages.delete(pkg);
-        }
-        if (changed) {
-          renderLists(allPackages);
-        }
-      });
-    }
-    if (typeof launcher.onPackageLabelUpdated === 'function') {
-      offLabelUpdated = launcher.onPackageLabelUpdated((data = {}) => {
-        const pkg = data.package;
-        if (!pkg) return;
-        const updatedName = data && data.name ? data.name : undefined;
-        const success = Boolean(data && data.success);
-        let changed = false;
-        let found = false;
-        allPackages = allPackages.map(app => {
-          if (!app || typeof app !== 'object') return app;
-          if (app.package !== pkg) {
-            if (app.processing) {
-              changed = true;
-              return { ...app, processing: false };
-            }
-            return app;
-          }
-          found = true;
-          const next = {
-            ...app,
-            name: updatedName || app.name || app.package,
-            processing: false,
-            hasLabel: success ? true : app.hasLabel
-          };
-          if (!success && !app.hasLabel) {
-            next.hasLabel = false;
-          }
-          if (app.name !== next.name || app.processing !== next.processing || app.hasLabel !== next.hasLabel) {
-            changed = true;
-          }
-          return next;
-        });
-        pendingProcessingPackages.delete(pkg);
-        if (!found) {
-          pendingLabelUpdates.set(pkg, { name: updatedName, success });
-        } else {
-          pendingLabelUpdates.delete(pkg);
-        }
-        if (changed) {
-          renderLists(allPackages);
-        }
-      });
-    }
     window.addEventListener('beforeunload', () => {
       if (typeof offScrcpyLifecycle === 'function') offScrcpyLifecycle();
-      if (typeof offLabelStarted === 'function') offLabelStarted();
-      if (typeof offLabelUpdated === 'function') offLabelUpdated();
       if (typeof offAudioStateChanged === 'function') offAudioStateChanged();
       if (typeof offAutoHideCommand === 'function') offAutoHideCommand();
       if (typeof offAutoHidePreferenceChanged === 'function') offAutoHidePreferenceChanged();
@@ -3773,38 +3699,6 @@ window.addEventListener('DOMContentLoaded', () => {
     hideDeviceModal();
     hideAutoHideWindow();
   });
-
-  function applyPendingPackageEvents() {
-    if (!Array.isArray(allPackages) || allPackages.length === 0) return;
-    allPackages = allPackages.map(app => {
-      if (!app || typeof app !== 'object') return app;
-      const pkg = app.package;
-      let next = app;
-      if (pendingProcessingPackages.has(pkg)) {
-        pendingProcessingPackages.delete(pkg);
-        if (!next.processing) {
-          next = { ...next, processing: true };
-        }
-      }
-      if (pendingLabelUpdates.has(pkg)) {
-        const update = pendingLabelUpdates.get(pkg) || {};
-        pendingLabelUpdates.delete(pkg);
-        const success = Boolean(update && update.success);
-        const updatedName = update && update.name ? update.name : undefined;
-        const candidate = {
-          ...next,
-          name: updatedName || next.name || pkg,
-          processing: false,
-          hasLabel: success ? true : next.hasLabel
-        };
-        if (!success && !next.hasLabel) {
-          candidate.hasLabel = false;
-        }
-        next = candidate;
-      }
-      return next;
-    });
-  }
 
   function normalizeDeviceList(devices) {
     if (!Array.isArray(devices)) return [];
@@ -4170,13 +4064,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     content.appendChild(iconWrapper);
 
-    if (app.processing) {
-      const spinner = document.createElement('span');
-      spinner.className = 'loading-spinner';
-      spinner.setAttribute('aria-hidden', 'true');
-      content.appendChild(spinner);
-    }
-
     const nameSpan = document.createElement('span');
     nameSpan.className = 'app-label';
     nameSpan.textContent = displayName;
@@ -4388,10 +4275,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   async function fetchAndRenderPackages(deviceId) {
-    if (typeof launcher === 'undefined' || typeof launcher.listPackages !== 'function') return;
-    const packages = await launcher.listPackages(deviceId);
-    allPackages = packages.map(app => ({ ...app, processing: false }));
-    applyPendingPackageEvents();
+    allPackages = [];
     renderLists(allPackages);
   }
 

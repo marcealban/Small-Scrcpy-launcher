@@ -9,7 +9,6 @@ contextBridge.exposeInMainWorld('launcher', {
   disconnectDevice: (deviceId) => ipcRenderer.invoke('disconnect-device', deviceId),
   reconnectDevice: (deviceId) => ipcRenderer.invoke('reconnect-device', deviceId),
   refreshDevices: () => ipcRenderer.invoke('refresh-devices'),
-  listPackages: (deviceId) => ipcRenderer.invoke('list-packages', deviceId),
   launchApp: (pkg, config) => ipcRenderer.invoke('launch-app', pkg, config),
   getPreferences: (pkg) => ipcRenderer.invoke('get-preferences', pkg),
   resetPreferences: (pkg) => ipcRenderer.invoke('reset-preferences', pkg),
@@ -59,18 +58,6 @@ contextBridge.exposeInMainWorld('launcher', {
   openExternal: (url) => {
     if (typeof url !== 'string') return Promise.resolve(false);
     return ipcRenderer.invoke('open-external', url);
-  },
-  onPackageLabelStarted: (callback) => {
-    if (typeof callback !== 'function') return () => {};
-    const subscription = (_event, pkg) => callback(pkg);
-    ipcRenderer.on('package-label-started', subscription);
-    return () => ipcRenderer.removeListener('package-label-started', subscription);
-  },
-  onPackageLabelUpdated: (callback) => {
-    if (typeof callback !== 'function') return () => {};
-    const subscription = (_event, data) => callback(data);
-    ipcRenderer.on('package-label-updated', subscription);
-    return () => ipcRenderer.removeListener('package-label-updated', subscription);
   },
   onAudioStateChanged: (callback) => {
     if (typeof callback !== 'function') return () => {};
