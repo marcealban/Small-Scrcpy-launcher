@@ -8,7 +8,8 @@ const {
   Menu,
   nativeImage,
   nativeTheme,
-  systemPreferences
+  systemPreferences,
+  dialog
 } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');
@@ -31,9 +32,25 @@ let currentDevice = '';
 let tray = null;
 let isAppQuitting = false;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
-const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
-const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
+const BIN_BASE = path.join(base, 'launcher_binaries');
+try {
+  fs.mkdirSync(BIN_BASE, { recursive: true });
+} catch (error) {
+  console.error('No se pudo crear la carpeta de binarios persistentes:', error);
+  try {
+    dialog.showErrorBox(
+      'Error al iniciar',
+      'No se pudo preparar la carpeta "launcher_binaries". La aplicación se cerrará.'
+    );
+  } catch (dialogError) {
+    console.error('No se pudo mostrar el cuadro de diálogo de error:', dialogError);
+  }
+  app.exit(1);
+}
+const adb = process.platform === 'win32' ? `"${path.join(BIN_BASE, 'adb.exe')}"` : 'adb';
+const scrcpyExecutable = process.platform === 'win32' ? path.join(BIN_BASE, 'scrcpy.exe') : 'scrcpy';
 const ICON_CACHE_DIR = path.join(base, 'cache_iconos');
+const ICON_EXTRACTOR_APK = path.join(BIN_BASE, 'IconExtractor.apk');
 let PREF_PATH;
 const DEFAULT_GLOBAL_SETTINGS = {
   closeOnVdClose: true,
@@ -412,7 +429,14 @@ function updateMainWindowPointerInteractivity() {
 
 async function ensureResourceFile(fileName) {
   if (!fileName) return null;
-  const targetPath = path.join(base, fileName);
+  try {
+    fs.mkdirSync(BIN_BASE, { recursive: true });
+  } catch (error) {
+    console.error('No se pudo preparar la carpeta de binarios:', error);
+    return null;
+  }
+
+  const targetPath = path.join(BIN_BASE, fileName);
   try {
     await fsp.access(targetPath, fs.constants.F_OK);
     return targetPath;
@@ -432,19 +456,19 @@ async function ensureResourceFile(fileName) {
     await fsp.copyFile(sourcePath, targetPath);
     return targetPath;
   } catch (error) {
-    console.error(`No se pudo copiar ${fileName} al directorio base:`, error);
+    console.error(`No se pudo copiar ${fileName} a launcher_binaries:`, error);
     return null;
   }
 }
 
 function run(command, options = {}) {
   const execOptions = {
-    cwd: base,
+    cwd: BIN_BASE,
     windowsHide: true,
     ...options
   };
   if (!execOptions.cwd) {
-    execOptions.cwd = base;
+    execOptions.cwd = BIN_BASE;
   }
 
   return new Promise((resolve, reject) => {
@@ -539,11 +563,13 @@ async function isIconExtractorInstalled(deviceId) {
 }
 
 async function installIconExtractor(deviceId) {
-  const apkPath = path.join(base, 'IconExtractor.apk');
-  if (!fs.existsSync(apkPath)) {
-    throw new Error('No se encontró IconExtractor.apk en el directorio de la aplicación.');
+  if (!fs.existsSync(ICON_EXTRACTOR_APK)) {
+    const ensured = await ensureResourceFile('IconExtractor.apk');
+    if (!ensured || !fs.existsSync(ensured)) {
+      throw new Error('No se encontró IconExtractor.apk en el directorio de la aplicación.');
+    }
   }
-  const quotedApk = `"${apkPath}"`;
+  const quotedApk = `"${ICON_EXTRACTOR_APK}"`;
   try {
     await run(buildAdbCommand(`install -r ${quotedApk}`, deviceId));
     return true;
@@ -561,7 +587,7 @@ function launchExtractionScrcpy(deviceId) {
   args.push('--max-fps=10', '--new-display=600x400/100', '--start-app=com.iconextractor', '--window-title', 'Extrayendo');
   console.log(`🔧 Ejecutando (spawn): ${scrcpyExecutable} ${args.join(' ')}`);
   const child = spawn(scrcpyExecutable, args, {
-    cwd: base,
+    cwd: BIN_BASE,
     windowsHide: false,
     stdio: 'ignore'
   });
@@ -1042,7 +1068,7 @@ function extractVersionFromAssetName(name) {
 
 async function listMarkerDirectories() {
   try {
-    const entries = await fsp.readdir(base, { withFileTypes: true });
+    const entries = await fsp.readdir(BIN_BASE, { withFileTypes: true });
     return entries
       .filter((entry) => entry.isDirectory() && entry.name.startsWith(SCRCPY_MARKER_PREFIX))
       .map((entry) => entry.name);
@@ -1357,7 +1383,15 @@ async function downloadFile(url, destination, onProgress) {
 
 async function extractArchive(archivePath) {
   return new Promise((resolve, reject) => {
-    const extraction = spawn('tar', ['-xf', archivePath], { cwd: base, windowsHide: true });
+    try {
+      fs.mkdirSync(BIN_BASE, { recursive: true });
+    } catch (dirError) {
+      const error = dirError instanceof Error ? dirError : new Error(String(dirError || 'Error creando carpeta.'));
+      error.code = error.code || 'extract';
+      reject(error);
+      return;
+    }
+    const extraction = spawn('tar', ['-xf', archivePath], { cwd: BIN_BASE, windowsHide: true });
     let stderr = '';
     extraction.stderr.on('data', (chunk) => {
       stderr += chunk.toString();
@@ -1397,16 +1431,16 @@ async function finalizeScrcpyInstallation({ normalizedVersion, expectedMarker, e
     throw error;
   }
   if (markerName !== expectedMarker) {
-    await removePathIfExists(path.join(base, expectedMarker));
-    await fsp.rename(path.join(base, markerName), path.join(base, expectedMarker));
+    await removePathIfExists(path.join(BIN_BASE, expectedMarker));
+    await fsp.rename(path.join(BIN_BASE, markerName), path.join(BIN_BASE, expectedMarker));
     markerName = expectedMarker;
   }
 
-  const markerPath = path.join(base, markerName);
+  const markerPath = path.join(BIN_BASE, markerName);
   const contents = await fsp.readdir(markerPath);
   for (const entry of contents) {
     const source = path.join(markerPath, entry);
-    const destination = path.join(base, entry);
+    const destination = path.join(BIN_BASE, entry);
     await removePathIfExists(destination);
     await fsp.rename(source, destination);
   }
@@ -1414,7 +1448,7 @@ async function finalizeScrcpyInstallation({ normalizedVersion, expectedMarker, e
   markers = await listMarkerDirectories();
   for (const marker of markers) {
     if (marker !== markerName) {
-      await removePathIfExists(path.join(base, marker));
+      await removePathIfExists(path.join(BIN_BASE, marker));
     }
   }
 
@@ -1440,7 +1474,8 @@ async function downloadAndInstallScrcpy(release, context) {
   const archiveName = release.asset.name && release.asset.name.endsWith(SCRCPY_ARCHIVE_EXTENSION)
     ? release.asset.name
     : `${expectedMarker}${SCRCPY_ARCHIVE_EXTENSION}`;
-  const archivePath = path.join(base, archiveName);
+  fs.mkdirSync(BIN_BASE, { recursive: true });
+  const archivePath = path.join(BIN_BASE, archiveName);
   const startEvent = context === DOWNLOAD_CONTEXT_UPDATE ? 'update-started' : 'initial-download-started';
   emitScrcpyEvent(startEvent, {
     version: normalizedVersion,
@@ -1450,7 +1485,7 @@ async function downloadAndInstallScrcpy(release, context) {
 
   const existingMarkers = new Set(await listMarkerDirectories());
   await removePathIfExists(archivePath);
-  await removePathIfExists(path.join(base, expectedMarker));
+  await removePathIfExists(path.join(BIN_BASE, expectedMarker));
 
   try {
     emitScrcpyEvent('download-stage', { context, stage: 'downloading' });
@@ -1488,7 +1523,7 @@ async function downloadAndInstallScrcpy(release, context) {
 }
 
 async function initializeScrcpyLifecycle() {
-  const adbPath = path.join(base, 'adb.exe');
+  const adbPath = path.join(BIN_BASE, 'adb.exe');
   const hasAdb = fs.existsSync(adbPath);
   const installed = await getInstalledMarkerInfo(true);
   let release;
@@ -1830,7 +1865,7 @@ function onVideoSessionTerminated() {
 function launchScrcpyProcess(executable, args = [], metadata = {}) {
   const finalArgs = Array.isArray(args) ? args : [];
   const spawnOptions = {
-    cwd: base,
+    cwd: BIN_BASE,
     stdio: 'ignore'
   };
   if (process.platform === 'win32' && metadata && metadata.type === 'audio') {
@@ -2199,6 +2234,10 @@ function createShortcutsWindow() {
 }
 
 app.whenReady().then(async () => {
+  const iconExtractorPath = await ensureResourceFile('IconExtractor.apk');
+  if (!iconExtractorPath) {
+    console.warn('No se pudo preparar IconExtractor.apk en launcher_binaries.');
+  }
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   createWindow();
   createFloatingButtonWindow();
