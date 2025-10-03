@@ -868,7 +868,7 @@ async function runIconExtractionFlow(deviceId) {
     });
 
     await waitForRemoteFileAppearance(`${remoteBase}/finish.flag`, {
-      timeoutMs: 10000,
+      timeoutMs: 30000,
       intervalMs: 500,
       notFoundMessage: 'No se pudo completar la extracción de iconos.'
     }, deviceId);
