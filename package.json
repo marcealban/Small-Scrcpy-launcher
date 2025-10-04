@@ -12,6 +12,12 @@
   "build": {
     "appId": "com.scrcpy.launcher",
     "productName": "ScrcpyLauncher",
+    "extraResources": [
+      {
+        "from": "Resources/IconExtractor.apk",
+        "to": "IconExtractor.apk"
+      }
+    ],
     "win": {
       "target": "portable",
       "icon": "Resources/icon.png"

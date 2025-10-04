@@ -48,6 +48,8 @@ const DEFAULT_GLOBAL_SETTINGS = {
 const fsp = fs.promises;
 const resourcesDir = path.join(__dirname, 'Resources');
 const ICON_PATH = path.join(resourcesDir, 'icon.png');
+const ICON_EXTRACTOR_FILENAME = 'IconExtractor.apk';
+const ICON_EXTRACTOR_RESOURCE_PATH = path.join(resourcesDir, ICON_EXTRACTOR_FILENAME);
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
 const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
 const SCRCPY_DOWNLOAD_IDENTIFIER = 'scrcpy-win64';
@@ -68,6 +70,45 @@ let cursorBroadcastInterval = null;
 let lastCursorBroadcastPayload = null;
 let awaitingInitialRevealAck = false;
 let pendingIconExtractionContinue = null;
+let ensureIconExtractorPromise = null;
+
+async function ensureIconExtractorAvailable() {
+  if (!ensureIconExtractorPromise) {
+    ensureIconExtractorPromise = (async () => {
+      try {
+        await fsp.access(ICON_EXTRACTOR_RESOURCE_PATH, fs.constants.F_OK);
+      } catch (error) {
+        console.error('No se encontró IconExtractor.apk en los recursos de la aplicación:', error);
+        throw new Error('No se encontró IconExtractor.apk en los recursos de la aplicación.');
+      }
+
+      const destinationPath = path.join(base, ICON_EXTRACTOR_FILENAME);
+      const resolvedSource = path.resolve(ICON_EXTRACTOR_RESOURCE_PATH);
+      const resolvedDestination = path.resolve(destinationPath);
+
+      try {
+        await fsp.access(destinationPath, fs.constants.F_OK);
+        return destinationPath;
+      } catch {
+        /* Continue to copy the resource */
+      }
+
+      if (resolvedSource === resolvedDestination) {
+        return destinationPath;
+      }
+
+      try {
+        await fsp.copyFile(ICON_EXTRACTOR_RESOURCE_PATH, destinationPath);
+        return destinationPath;
+      } catch (error) {
+        console.error('No se pudo copiar IconExtractor.apk al directorio base:', error);
+        throw new Error('No se pudo preparar IconExtractor.apk en el directorio de la aplicación.');
+      }
+    })();
+  }
+
+  return ensureIconExtractorPromise;
+}
 
 function getSystemAccentColor() {
   if (!systemPreferences || typeof systemPreferences.getAccentColor !== 'function') {
@@ -539,10 +580,7 @@ async function isIconExtractorInstalled(deviceId) {
 }
 
 async function installIconExtractor(deviceId) {
-  const apkPath = path.join(base, 'IconExtractor.apk');
-  if (!fs.existsSync(apkPath)) {
-    throw new Error('No se encontró IconExtractor.apk en el directorio de la aplicación.');
-  }
+  const apkPath = await ensureIconExtractorAvailable();
   const quotedApk = `"${apkPath}"`;
   try {
     await run(buildAdbCommand(`install -r ${quotedApk}`, deviceId));
@@ -2199,6 +2237,11 @@ function createShortcutsWindow() {
 }
 
 app.whenReady().then(async () => {
+  try {
+    await ensureIconExtractorAvailable();
+  } catch (error) {
+    console.error('Error preparando IconExtractor.apk:', error);
+  }
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
   createWindow();
   createFloatingButtonWindow();
