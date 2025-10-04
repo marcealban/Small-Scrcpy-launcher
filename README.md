@@ -4,10 +4,12 @@ This project bundles a small Electron-based launcher for [scrcpy](https://github
 
 ## Portable binaries directory
 
-The application now keeps downloaded binaries in a persistent folder named `launcher_binaries` that sits next to the executable (or inside `PORTABLE_EXECUTABLE_DIR` when using the portable build). The folder stores:
+The packaged build now ships as a directory target. When running `npm run build`, `electron-builder` creates a folder (for example, `dist/win-unpacked`) that already contains `ScrcpyLauncher.exe` and the `launcher_binaries` directory side by side. You can zip or distribute this directory as-is; users simply launch the executable directly from the unpacked folder without any temporary extraction.
+
+The bundled `launcher_binaries` directory stores:
 
 - `scrcpy.exe` and its accompanying DLLs.
 - `adb.exe` used for device communication.
 - Supporting payloads such as `IconExtractor.apk`.
 
-The launcher creates the directory on startup and reuses it across runs so that scrcpy and its tools remain available even after closing the app.
+Because the binaries live next to the executable, the launcher reuses them across runs and avoids copying files into `%LOCALAPPDATA%\\Temp` or other transient locations.

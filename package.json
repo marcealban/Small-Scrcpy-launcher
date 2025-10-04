@@ -7,14 +7,15 @@
   "scripts": {
     "start": "electron .",
     "test": "echo \"No tests\"",
-    "build": "electron-builder -w portable"
+    "build": "electron-builder -w dir"
   },
   "build": {
     "appId": "com.scrcpy.launcher",
     "productName": "ScrcpyLauncher",
     "win": {
-      "target": "portable",
-      "icon": "Resources/icon.png"
+      "target": "dir",
+      "icon": "Resources/icon.png",
+      "signAndEditExecutable": false
     }
   },
   "dependencies": {},
