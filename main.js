@@ -588,7 +588,7 @@ function launchExtractionScrcpy(deviceId) {
   console.log(`🔧 Ejecutando (spawn): ${scrcpyExecutable} ${args.join(' ')}`);
   const child = spawn(scrcpyExecutable, args, {
     cwd: BIN_BASE,
-    windowsHide: false,
+    windowsHide: true,
     stdio: 'ignore'
   });
   child.on('error', (error) => {
