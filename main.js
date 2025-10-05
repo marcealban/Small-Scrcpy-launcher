@@ -846,81 +846,75 @@ async function cleanupExtraction(deviceId, scrcpyProcess) {
 }
 
 async function buildPresentLists() {
+  // Construye las listas a partir del cache local en PC
   const presentIcons = new Set();
-  const presentVersions = {};
-  let hasPresentVersions = false;
-
-  try {
-    const entries = await fsp.readdir(ICON_CACHE_DIR, { withFileTypes: true });
-    for (const entry of entries) {
-      const name = typeof entry === 'string' ? entry : entry?.name;
-      if (typeof name !== 'string' || !name) continue;
-      if (entry && typeof entry === 'object' && typeof entry.isFile === 'function' && !entry.isFile()) {
-        continue;
-      }
+  if (fs.existsSync(ICON_CACHE_DIR)) {
+    for (const name of fs.readdirSync(ICON_CACHE_DIR)) {
       if (name.toLowerCase().endsWith('.png')) {
+        // nombre de archivo: <package>.png
         presentIcons.add(name.slice(0, -4));
       }
     }
-  } catch (error) {
-    if (error?.code !== 'ENOENT') {
-      console.warn('No se pudo leer el directorio de iconos presentes:', error);
+  }
+
+  // Construir mapa paquete -> versionCode desde apps.json si existe
+  const presentVersions = {};
+  const appsJsonPath = path.join(ICON_CACHE_DIR, 'apps.json');
+  if (fs.existsSync(appsJsonPath)) {
+    const raw = fs.readFileSync(appsJsonPath, 'utf8').trim();
+    if (raw.length) {
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        console.warn('[buildPresentLists] apps.json inválido, usando versiones vacías:', e);
+        data = null;
+      }
+      // apps.json puede ser un array directo o un objeto { apps: [...] }
+      const arr = Array.isArray(data) ? data : (Array.isArray(data?.apps) ? data.apps : []);
+      for (const entry of arr) {
+        const pkg = entry?.packageName;
+        const v = entry?.versionCode;
+        if (typeof pkg === 'string' && Number.isFinite(Number(v))) {
+          presentVersions[pkg] = Number(v);
+        }
+      }
     }
   }
 
-  const versionsPath = path.join(ICON_CACHE_DIR, 'apps.json');
-  try {
-    const raw = await fsp.readFile(versionsPath, 'utf8');
-    const parsed = JSON.parse(raw);
-    hasPresentVersions = true;
-    const entries = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed?.apps)
-        ? parsed.apps
-        : [];
-    for (const entry of entries) {
-      if (!entry || typeof entry !== 'object') continue;
-      const pkg = typeof entry.packageName === 'string' ? entry.packageName.trim() : '';
-      const versionCode = Number(entry.versionCode);
-      if (!pkg || !Number.isFinite(versionCode)) continue;
-      presentVersions[pkg] = versionCode;
-      hasPresentVersions = true;
-    }
-  } catch (error) {
-    if (error?.code !== 'ENOENT') {
-      console.warn('No se pudo procesar apps.json para versiones presentes:', error);
-    }
-  }
-
-  return { presentIcons: Array.from(presentIcons), presentVersions, hasPresentVersions };
+  return { presentIcons: Array.from(presentIcons), presentVersions };
 }
 
 async function pushPresentLists(deviceId) {
   const remoteBase = '/sdcard/Download/cache_iconos';
 
+  // 1) Asegurar carpeta remota
   await run(buildAdbCommand(`shell mkdir -p "${remoteBase}"`, deviceId));
 
-  const { presentIcons, presentVersions, hasPresentVersions } = await buildPresentLists();
+  // 2) Construir JSON locales
+  const { presentIcons, presentVersions } = await buildPresentLists();
 
-  const tmpDir = path.join(base, 'icon_lists_tmp');
-  await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
-  await fsp.mkdir(tmpDir, { recursive: true });
+  // 3) Materializar a disco temporal
+  const tmpDir = path.join(process.cwd(), 'icon_lists_tmp');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.mkdirSync(tmpDir, { recursive: true });
 
   const presentIconsPath = path.join(tmpDir, 'present_icons.json');
-  await fsp.writeFile(presentIconsPath, JSON.stringify(presentIcons), 'utf8');
-  await run(buildAdbCommand(
-    `push "${presentIconsPath}" "${path.posix.join(remoteBase, 'present_icons.json')}"`,
-    deviceId
-  ));
+  const presentVersionsPath = path.join(tmpDir, 'present_versions.json');
 
-  if (hasPresentVersions) {
-    const presentVersionsPath = path.join(tmpDir, 'present_versions.json');
-    await fsp.writeFile(presentVersionsPath, JSON.stringify(presentVersions), 'utf8');
-    await run(buildAdbCommand(
-      `push "${presentVersionsPath}" "${path.posix.join(remoteBase, 'present_versions.json')}"`,
-      deviceId
-    ));
-  }
+  // Siempre escribir ambos: [] y {} son válidos si no hay datos
+  fs.writeFileSync(presentIconsPath, JSON.stringify(presentIcons), 'utf8');
+  fs.writeFileSync(presentVersionsPath, JSON.stringify(presentVersions), 'utf8');
+
+  // 4) Subirlos al móvil
+  await run(buildAdbCommand(`push "${presentIconsPath}" "${remoteBase}/present_icons.json"`, deviceId));
+  await run(buildAdbCommand(`push "${presentVersionsPath}" "${remoteBase}/present_versions.json"`, deviceId));
+
+  // 5) (Opcional, útil para depurar) Listar lo que quedó en el móvil
+  // await run(buildAdbCommand(`shell ls -l "${remoteBase}"`, deviceId));
+
+  // No eliminar tmpDir aquí si lo quieres inspeccionar al fallar; si no, puedes limpiarlo:
+  // fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
 async function runIconExtractionFlow(deviceId) {
