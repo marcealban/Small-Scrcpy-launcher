@@ -813,6 +813,78 @@ async function cleanupExtraction(deviceId, scrcpyProcess) {
   await run(buildAdbCommand('shell am force-stop com.iconextractor', deviceId)).catch(() => {});
 }
 
+async function buildPresentLists() {
+  const presentIcons = new Set();
+  const presentVersions = {};
+
+  try {
+    const entries = await fsp.readdir(ICON_CACHE_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      const name = typeof entry === 'string' ? entry : entry?.name;
+      if (typeof name !== 'string' || !name) continue;
+      if (entry && typeof entry === 'object' && typeof entry.isFile === 'function' && !entry.isFile()) {
+        continue;
+      }
+      if (name.toLowerCase().endsWith('.png')) {
+        presentIcons.add(name.slice(0, -4));
+      }
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn('No se pudo leer el directorio de iconos presentes:', error);
+    }
+  }
+
+  const versionsPath = path.join(ICON_CACHE_DIR, 'apps.json');
+  try {
+    const raw = await fsp.readFile(versionsPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    const entries = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.apps)
+        ? parsed.apps
+        : [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      const pkg = typeof entry.packageName === 'string' ? entry.packageName.trim() : '';
+      const versionCode = Number(entry.versionCode);
+      if (!pkg || !Number.isFinite(versionCode)) continue;
+      presentVersions[pkg] = versionCode;
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn('No se pudo procesar apps.json para versiones presentes:', error);
+    }
+  }
+
+  return { presentIcons: Array.from(presentIcons), presentVersions };
+}
+
+async function pushPresentLists(deviceId) {
+  const remoteBase = '/sdcard/Download/cache_iconos';
+
+  await run(buildAdbCommand(`shell mkdir -p "${remoteBase}"`, deviceId));
+
+  const { presentIcons, presentVersions } = await buildPresentLists();
+
+  const tmpDir = path.join(base, 'icon_lists_tmp');
+  try {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  } catch (error) {
+    console.warn('No se pudo limpiar el directorio temporal para las listas de iconos:', error);
+  }
+  fs.mkdirSync(tmpDir, { recursive: true });
+
+  const presentIconsPath = path.join(tmpDir, 'present_icons.json');
+  const presentVersionsPath = path.join(tmpDir, 'present_versions.json');
+
+  fs.writeFileSync(presentIconsPath, JSON.stringify(presentIcons), 'utf8');
+  fs.writeFileSync(presentVersionsPath, JSON.stringify(presentVersions), 'utf8');
+
+  await run(buildAdbCommand(`push "${presentIconsPath}" "${path.posix.join(remoteBase, 'present_icons.json')}"`, deviceId));
+  await run(buildAdbCommand(`push "${presentVersionsPath}" "${path.posix.join(remoteBase, 'present_versions.json')}"`, deviceId));
+}
+
 async function runIconExtractionFlow(deviceId) {
   const remoteBase = '/sdcard/Download/cache_iconos';
   const localAppsPath = path.join(ICON_CACHE_DIR, 'apps.json');
@@ -885,6 +957,12 @@ async function runIconExtractionFlow(deviceId) {
       stage: 'triggering-extraction',
       message: 'Iniciando extracción de iconos...'
     });
+
+    try {
+      await pushPresentLists(deviceId);
+    } catch (error) {
+      console.warn('No se pudieron enviar las listas de iconos presentes al dispositivo:', error);
+    }
 
     await run(buildAdbCommand('shell am broadcast -n com.iconextractor/.StartExtractionReceiver -a com.iconextractor.START_EXTRACTION --receiver-foreground', deviceId));
 
