@@ -3366,6 +3366,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let currentAppName = '';
   let allPackages = [];
+  let lastConnectedDeviceId = '';
   let ascending = true;
   let frequentCollapsed = false;
   let autoHideEnabled = false;
@@ -4500,8 +4501,13 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   async function fetchAndRenderPackages(deviceId) {
-    allPackages = [];
-    renderLists(allPackages);
+    const normalizedDeviceId = typeof deviceId === 'string' ? deviceId.trim() : '';
+    const isSameDevice = Boolean(normalizedDeviceId) && normalizedDeviceId === lastConnectedDeviceId;
+
+    if (!isSameDevice) {
+      allPackages = [];
+      renderLists(allPackages);
+    }
 
     if (typeof launcher === 'undefined') return;
 
@@ -4536,6 +4542,9 @@ window.addEventListener('DOMContentLoaded', () => {
       : 'Extracción completada. No se encontraron aplicaciones.';
 
     status.textContent = summary;
+    if (normalizedDeviceId) {
+      lastConnectedDeviceId = normalizedDeviceId;
+    }
     return { summary, count: extractedApps.length };
   }
 
