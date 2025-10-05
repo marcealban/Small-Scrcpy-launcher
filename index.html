@@ -1318,6 +1318,68 @@
     color: rgba(255, 255, 255, 0.8);
   }
 
+  .app-item.is-skeleton {
+    pointer-events: none;
+  }
+
+  .app-item.is-skeleton .app-item-content {
+    cursor: default;
+  }
+
+  .app-item.is-skeleton .app-item-content:hover,
+  body[data-theme='light'] .app-item.is-skeleton .app-item-content:hover {
+    background: transparent;
+  }
+
+  .app-item.is-skeleton .app-icon-wrapper {
+    background: transparent;
+  }
+
+  .skeleton-block {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .skeleton-block::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+    animation: skeleton-shimmer 1.2s ease-in-out infinite;
+  }
+
+  .skeleton-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .skeleton-text {
+    flex: 1;
+    width: 55%;
+    min-width: 120px;
+    height: 14px;
+    border-radius: 999px;
+  }
+
+  body[data-theme='light'] .skeleton-block {
+    background: rgba(0, 0, 0, 0.08);
+  }
+
+  body[data-theme='light'] .skeleton-block::after {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0));
+  }
+
+  @keyframes skeleton-shimmer {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
   .app-icon {
     width: 100%;
     height: 100%;
@@ -3366,6 +3428,9 @@ window.addEventListener('DOMContentLoaded', () => {
   let currentAppPackage = '';
   let currentAppName = '';
   let allPackages = [];
+  const SKELETON_FREQUENT_COUNT = 3;
+  const SKELETON_ALL_COUNT = 8;
+  let skeletonVisible = false;
   let lastConnectedDeviceId = '';
   let ascending = true;
   let frequentCollapsed = false;
@@ -4206,6 +4271,63 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function createSkeletonItem() {
+    const li = document.createElement('li');
+    li.className = 'app-item is-skeleton';
+    li.dataset.skeleton = 'true';
+
+    const content = document.createElement('div');
+    content.className = 'app-item-content';
+    content.setAttribute('aria-hidden', 'true');
+    li.appendChild(content);
+
+    const iconWrapper = document.createElement('div');
+    iconWrapper.className = 'app-icon-wrapper is-placeholder';
+    const iconBlock = document.createElement('div');
+    iconBlock.className = 'skeleton-block skeleton-icon';
+    iconWrapper.appendChild(iconBlock);
+    content.appendChild(iconWrapper);
+
+    const textBlock = document.createElement('div');
+    textBlock.className = 'skeleton-block skeleton-text';
+    content.appendChild(textBlock);
+
+    return li;
+  }
+
+  function showSkeletonLoading() {
+    skeletonVisible = true;
+    if (frequentList) {
+      frequentList.innerHTML = '';
+      for (let i = 0; i < SKELETON_FREQUENT_COUNT; i += 1) {
+        const skeleton = createSkeletonItem();
+        skeleton.dataset.order = String(i);
+        frequentList.appendChild(skeleton);
+      }
+    }
+    if (allList) {
+      allList.innerHTML = '';
+      for (let i = 0; i < SKELETON_ALL_COUNT; i += 1) {
+        const skeleton = createSkeletonItem();
+        skeleton.dataset.order = String(i);
+        allList.appendChild(skeleton);
+      }
+    }
+    updateFrequentSectionDisplay();
+  }
+
+  function clearSkeletonLoading() {
+    if (!skeletonVisible) return;
+    skeletonVisible = false;
+    if (frequentList) {
+      frequentList.innerHTML = '';
+    }
+    if (allList) {
+      allList.innerHTML = '';
+    }
+    updateFrequentSectionDisplay();
+  }
+
   // Función para crear elementos de app
   function createItem(app) {
     const pkg = app.package;
@@ -4513,9 +4635,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
     hideInlineAlert();
 
+    showSkeletonLoading();
+
     try {
       await launcher.runIconExtractionFlow(deviceId);
     } catch (error) {
+      clearSkeletonLoading();
       throw error;
     }
 
@@ -4535,6 +4660,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     allPackages = extractedApps;
+    clearSkeletonLoading();
     renderLists(allPackages);
 
     const summary = extractedApps.length > 0
@@ -4640,7 +4766,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function applySearchFilter() {
     const term = (search.value || '').trim().toLowerCase();
-    const items = Array.from(allList.querySelectorAll('li'));
+    const allItems = Array.from(allList.querySelectorAll('li'));
+    const skeletonItems = allItems.filter(item => item.dataset.skeleton === 'true');
+    const items = allItems.filter(item => item.dataset.skeleton !== 'true');
     const itemsByOriginalOrder = items.sort((a, b) => {
       const orderA = Number(a.dataset.order || 0);
       const orderB = Number(b.dataset.order || 0);
@@ -4648,6 +4776,9 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     if (!term) {
+      skeletonItems.forEach(item => {
+        item.style.display = 'flex';
+      });
       itemsByOriginalOrder.forEach(item => {
         item.style.display = 'flex';
         allList.appendChild(item);
@@ -4655,6 +4786,10 @@ window.addEventListener('DOMContentLoaded', () => {
       updateFrequentSectionDisplay();
       return;
     }
+
+    skeletonItems.forEach(item => {
+      item.style.display = 'none';
+    });
 
     const friendlyMatches = [];
     const packageMatches = [];
