@@ -596,11 +596,18 @@ function launchExtractionScrcpy(deviceId) {
   if (deviceId) {
     args.push('-s', deviceId);
   }
-  args.push('--max-fps=10', '--new-display=600x400/100', '--start-app=com.iconextractor', '--window-title', 'Extrayendo');
+  args.push(
+    '--max-fps=10',
+    '--new-display=600x400/100',
+    '--start-app=com.iconextractor',
+    '--window-title',
+    'Extrayendo',
+    '--no-audio'
+  );
   console.log(`🔧 Ejecutando (spawn): ${scrcpyExecutable} ${args.join(' ')}`);
   const child = spawn(scrcpyExecutable, args, {
     cwd: base,
-    windowsHide: false,
+    windowsHide: true,
     stdio: 'ignore'
   });
   child.on('error', (error) => {
