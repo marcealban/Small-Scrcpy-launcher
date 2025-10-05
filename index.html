@@ -4630,6 +4630,8 @@ window.addEventListener('DOMContentLoaded', () => {
   async function fetchAndRenderPackages(deviceId) {
     const normalizedDeviceId = typeof deviceId === 'string' ? deviceId.trim() : '';
     const isSameDevice = Boolean(normalizedDeviceId) && normalizedDeviceId === lastConnectedDeviceId;
+    const hasExistingApps = Array.isArray(allPackages) && allPackages.length > 0;
+    const shouldSkipExtraction = isSameDevice && hasExistingApps;
 
     if (!isSameDevice) {
       allPackages = [];
@@ -4639,6 +4641,17 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof launcher === 'undefined') return;
 
     hideInlineAlert();
+
+    if (shouldSkipExtraction) {
+      const existingCount = allPackages.length;
+      const summary = existingCount > 0
+        ? `Se encontraron ${existingCount} aplicaciones.`
+        : 'Extracción completada. No se encontraron aplicaciones.';
+      if (normalizedDeviceId) {
+        lastConnectedDeviceId = normalizedDeviceId;
+      }
+      return { summary, count: existingCount, skipped: true };
+    }
 
     showSkeletonLoading();
 
