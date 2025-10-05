@@ -23,6 +23,31 @@ const pipelineAsync = promisify(pipeline);
 const WINDOW_WIDTH = 416;
 const WINDOW_HEIGHT = 616;
 
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (!mainWindow.isFocused()) mainWindow.focus();
+      return;
+    }
+
+    app.whenReady().then(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        if (!mainWindow.isVisible()) mainWindow.show();
+        if (!mainWindow.isFocused()) mainWindow.focus();
+      } else {
+        createWindow();
+      }
+    });
+  });
+}
+
 let mainWindow;
 let settingsWindow;
 let shortcutsWindow;
