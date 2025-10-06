@@ -759,6 +759,17 @@
     color: #000;
   }
 
+  body[data-theme='light'] .orientation-btn {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: rgba(0, 0, 0, 0.16);
+    color: #1a1a1a;
+  }
+
+  body[data-theme='light'] .orientation-btn:hover {
+    background: rgba(0, 0, 0, 0.12);
+    border-color: rgba(0, 0, 0, 0.24);
+  }
+
   body[data-theme='light'] .input-label {
     color: rgba(0, 0, 0, 0.65);
   }
@@ -776,6 +787,14 @@
   body[data-theme='light'] .resolution-input:focus {
     border-color: var(--accent-color);
     background: rgba(0, 0, 0, 0.08);
+  }
+
+  body[data-theme='light'] .advanced-section {
+    border-top-color: rgba(0, 0, 0, 0.1);
+  }
+
+  body[data-theme='light'] .advanced-title {
+    color: rgba(0, 0, 0, 0.7);
   }
 
   body[data-theme='light'] .execute-btn {
