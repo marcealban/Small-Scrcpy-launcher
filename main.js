@@ -32,6 +32,7 @@ if (!hasSingleInstanceLock) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       if (!mainWindow.isVisible()) mainWindow.show();
+      bringMainWindowToFront();
       if (!mainWindow.isFocused()) mainWindow.focus();
       return;
     }
@@ -40,6 +41,7 @@ if (!hasSingleInstanceLock) {
       if (mainWindow && !mainWindow.isDestroyed()) {
         if (mainWindow.isMinimized()) mainWindow.restore();
         if (!mainWindow.isVisible()) mainWindow.show();
+        bringMainWindowToFront();
         if (!mainWindow.isFocused()) mainWindow.focus();
       } else {
         createWindow();
@@ -96,6 +98,7 @@ let lastCursorBroadcastPayload = null;
 let awaitingInitialRevealAck = false;
 let pendingIconExtractionContinue = null;
 let ensureIconExtractorPromise = null;
+let mainWindowTemporaryTopTimer = null;
 
 async function ensureIconExtractorAvailable() {
   if (!ensureIconExtractorPromise) {
@@ -237,11 +240,11 @@ function handleTrayActivation() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!mainWindow.isVisible()) mainWindow.show();
+  bringMainWindowToFront();
   if (!mainWindow.isFocused()) mainWindow.focus();
   if (autoHideModeEnabled) {
     applyAutoHideState(false, { notifyRenderer: true });
   }
-  ensureFloatingButtonHierarchy();
 }
 
 function buildTrayMenuTemplate() {
@@ -328,6 +331,43 @@ function ensureFloatingButtonHierarchy() {
     }
   } catch (error) {
     console.error('No se pudo asegurar la jerarquía del botón flotante:', error);
+  }
+}
+
+function bringMainWindowToFront() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  try {
+    const wasAlwaysOnTop =
+      typeof mainWindow.isAlwaysOnTop === 'function' && mainWindow.isAlwaysOnTop();
+
+    if (mainWindowTemporaryTopTimer) {
+      clearTimeout(mainWindowTemporaryTopTimer);
+      mainWindowTemporaryTopTimer = null;
+    }
+
+    mainWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (typeof mainWindow.moveTop === 'function') {
+      mainWindow.moveTop();
+    }
+    ensureFloatingButtonHierarchy();
+
+    if (!wasAlwaysOnTop) {
+      mainWindowTemporaryTopTimer = setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        try {
+          mainWindow.setAlwaysOnTop(false);
+        } catch (error) {
+          console.error('No se pudo restablecer el estado AlwaysOnTop de la ventana principal:', error);
+        }
+        ensureFloatingButtonHierarchy();
+      }, 250);
+      if (mainWindowTemporaryTopTimer && typeof mainWindowTemporaryTopTimer.unref === 'function') {
+        mainWindowTemporaryTopTimer.unref();
+      }
+    }
+  } catch (error) {
+    console.error('No se pudo llevar la ventana principal al frente:', error);
   }
 }
 
@@ -2391,6 +2431,7 @@ ipcMain.on('floating-button-clicked', () => {
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!mainWindow.isVisible()) mainWindow.show();
+  bringMainWindowToFront();
   if (!mainWindow.isFocused()) mainWindow.focus();
   mainWindow.webContents.send('auto-hide-command', { type: 'show' });
 });
