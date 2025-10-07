@@ -1327,7 +1327,7 @@
     display: flex;
     align-items: stretch;
     transition: background 0.2s ease;
-    -webkit-app-region: drag;
+    -webkit-app-region: no-drag;
   }
 
   .app-item-content {
@@ -2556,6 +2556,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const frequentSection = document.getElementById('frequentSection');
   const frequentHeader = document.getElementById('frequentHeader');
   const frequentList = document.getElementById('frequentList');
+  const listsContainer = document.getElementById('lists');
   const allList = document.getElementById('allList');
   const invertBtn = document.getElementById('invertBtn');
   const wifiBtn = document.getElementById('wifiBtn');
@@ -3374,7 +3375,10 @@ window.addEventListener('DOMContentLoaded', () => {
     '.alert-banner',
     '.bottom-section',
     '.retry-modal button',
-    '.device-modal'
+    '.device-modal',
+    '#lists',
+    '.app-item',
+    '.app-item *'
   ].join(', ');
   let isTrackingWindowDrag = false;
   let dragInitiated = false;
@@ -3382,9 +3386,37 @@ window.addEventListener('DOMContentLoaded', () => {
   let startDragScreenY = 0;
   let lastDragScreenX = 0;
   let lastDragScreenY = 0;
-  let previousUserSelect = '';
+  let releaseBodyUserSelect = null;
   let suppressNextClick = false;
   let suppressClickTimeoutId = null;
+
+  function lockBodyUserSelect() {
+    if (!document.body) {
+      return () => {};
+    }
+    const previous = document.body.style.userSelect || '';
+    let released = false;
+    document.body.style.userSelect = 'none';
+    return () => {
+      if (released) return;
+      released = true;
+      if (document.body) {
+        document.body.style.userSelect = previous;
+      }
+    };
+  }
+
+  function scheduleClickSuppression(duration = 120) {
+    suppressNextClick = true;
+    if (suppressClickTimeoutId) {
+      clearTimeout(suppressClickTimeoutId);
+    }
+    const timeout = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 120;
+    suppressClickTimeoutId = window.setTimeout(() => {
+      suppressNextClick = false;
+      suppressClickTimeoutId = null;
+    }, timeout || 0);
+  }
 
   const canMoveWindow = () =>
     typeof launcher !== 'undefined' &&
@@ -3432,19 +3464,12 @@ window.addEventListener('DOMContentLoaded', () => {
     window.removeEventListener('mouseup', stopWindowDrag);
     window.removeEventListener('blur', stopWindowDrag);
     document.removeEventListener('mouseleave', stopWindowDrag);
-    if (document.body) {
-      document.body.style.userSelect = previousUserSelect;
+    if (typeof releaseBodyUserSelect === 'function') {
+      releaseBodyUserSelect();
+      releaseBodyUserSelect = null;
     }
-    previousUserSelect = '';
     if (dragInitiated) {
-      if (suppressClickTimeoutId) {
-        clearTimeout(suppressClickTimeoutId);
-      }
-      suppressNextClick = true;
-      suppressClickTimeoutId = window.setTimeout(() => {
-        suppressNextClick = false;
-        suppressClickTimeoutId = null;
-      }, 120);
+      scheduleClickSuppression(120);
     }
     dragInitiated = false;
   };
@@ -3452,8 +3477,20 @@ window.addEventListener('DOMContentLoaded', () => {
   if (windowElement) {
     windowElement.addEventListener('mousedown', (event) => {
       if (event.button !== 0) return;
-      if (!canMoveWindow()) return;
       if (shouldSkipWindowDrag(event.target)) return;
+      if (!canMoveWindow()) {
+        const release = lockBodyUserSelect();
+        const cleanup = () => {
+          release();
+          window.removeEventListener('mouseup', cleanup);
+          window.removeEventListener('blur', cleanup);
+          document.removeEventListener('mouseleave', cleanup);
+        };
+        window.addEventListener('mouseup', cleanup);
+        window.addEventListener('blur', cleanup);
+        document.addEventListener('mouseleave', cleanup);
+        return;
+      }
       if (isTrackingWindowDrag) return;
       isTrackingWindowDrag = true;
       dragInitiated = false;
@@ -3461,10 +3498,10 @@ window.addEventListener('DOMContentLoaded', () => {
       startDragScreenY = event.screenY;
       lastDragScreenX = event.screenX;
       lastDragScreenY = event.screenY;
-      previousUserSelect = document.body ? (document.body.style.userSelect || '') : '';
-      if (document.body) {
-        document.body.style.userSelect = 'none';
+      if (typeof releaseBodyUserSelect === 'function') {
+        releaseBodyUserSelect();
       }
+      releaseBodyUserSelect = lockBodyUserSelect();
       window.addEventListener('mousemove', handleWindowDragMove);
       window.addEventListener('mouseup', stopWindowDrag);
       window.addEventListener('blur', stopWindowDrag);
@@ -3472,6 +3509,103 @@ window.addEventListener('DOMContentLoaded', () => {
       event.preventDefault();
     });
   }
+
+  function setupDragScroll(scrollElement) {
+    if (!scrollElement || typeof scrollElement.addEventListener !== 'function') {
+      return;
+    }
+
+    const interactiveSelector = 'button, input, select, textarea, a, [data-drag-exempt]';
+    const DRAG_SCROLL_THRESHOLD = 4;
+    let activePointerId = null;
+    let startClientX = 0;
+    let startClientY = 0;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let isDragging = false;
+    let releaseUserSelect = null;
+
+    const resetState = () => {
+      if (activePointerId !== null && typeof scrollElement.releasePointerCapture === 'function') {
+        try {
+          scrollElement.releasePointerCapture(activePointerId);
+        } catch (error) {
+          /* Ignore release failures */
+        }
+      }
+      activePointerId = null;
+      startClientX = 0;
+      startClientY = 0;
+      lastClientX = 0;
+      lastClientY = 0;
+      isDragging = false;
+      if (typeof releaseUserSelect === 'function') {
+        releaseUserSelect();
+        releaseUserSelect = null;
+      }
+    };
+
+    scrollElement.addEventListener('pointerdown', (event) => {
+      if (activePointerId !== null) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.target?.closest?.(interactiveSelector)) return;
+
+      activePointerId = event.pointerId;
+      startClientX = event.clientX;
+      startClientY = event.clientY;
+      lastClientX = event.clientX;
+      lastClientY = event.clientY;
+      isDragging = false;
+      releaseUserSelect = lockBodyUserSelect();
+
+      if (typeof scrollElement.setPointerCapture === 'function') {
+        try {
+          scrollElement.setPointerCapture(activePointerId);
+        } catch (error) {
+          /* Ignore capture failures */
+        }
+      }
+    });
+
+    scrollElement.addEventListener('pointermove', (event) => {
+      if (activePointerId === null || event.pointerId !== activePointerId) return;
+
+      const deltaX = event.clientX - lastClientX;
+      const deltaY = event.clientY - lastClientY;
+
+      if (!isDragging) {
+        const totalDeltaX = event.clientX - startClientX;
+        const totalDeltaY = event.clientY - startClientY;
+        if (Math.abs(totalDeltaX) < DRAG_SCROLL_THRESHOLD && Math.abs(totalDeltaY) < DRAG_SCROLL_THRESHOLD) {
+          return;
+        }
+        isDragging = true;
+        scheduleClickSuppression(160);
+      }
+
+      event.preventDefault();
+      scrollElement.scrollLeft -= deltaX;
+      scrollElement.scrollTop -= deltaY;
+      lastClientX = event.clientX;
+      lastClientY = event.clientY;
+    });
+
+    const finishDrag = (event) => {
+      if (event && activePointerId !== null && event.pointerId !== activePointerId) {
+        return;
+      }
+      if (isDragging && event) {
+        event.preventDefault();
+      }
+      resetState();
+    };
+
+    scrollElement.addEventListener('pointerup', finishDrag);
+    scrollElement.addEventListener('pointercancel', finishDrag);
+    scrollElement.addEventListener('lostpointercapture', finishDrag);
+  }
+
+  setupDragScroll(listsContainer);
 
   let currentAppPackage = '';
   let currentAppName = '';
