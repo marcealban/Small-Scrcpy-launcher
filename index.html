@@ -1513,6 +1513,9 @@
     border-radius: 6px;
     display: flex;
     align-items: stretch;
+    pointer-events: auto;
+    cursor: pointer;
+    user-select: none;
     transition: background 0.2s ease;
   }
 
@@ -2844,6 +2847,114 @@ window.addEventListener('DOMContentLoaded', () => {
   const scrcpyUpdateProgressMessage = document.getElementById('scrcpyUpdateProgressMessage');
   const scrcpyUpdateProgressClose = document.getElementById('scrcpyUpdateProgressClose');
   const externalLinkButtons = document.querySelectorAll('[data-open-external]');
+
+  function getAppItemData(item) {
+    if (!item || !(item instanceof Element)) {
+      return null;
+    }
+    if (item.dataset.skeleton === 'true') {
+      return null;
+    }
+    const packageName = (item.getAttribute('data-package') || item.dataset.package || '').trim();
+    const displayName = (item.dataset.appName || item.getAttribute('aria-label') || packageName || '').trim();
+    return {
+      packageName,
+      displayName
+    };
+  }
+
+  async function handleAppLaunch(packageName, displayName) {
+    const pkg = typeof packageName === 'string' ? packageName.trim() : '';
+    const trimmedName = typeof displayName === 'string' ? displayName.trim() : '';
+    const name = trimmedName || pkg;
+
+    if (!pkg) {
+      openAppConfig(pkg, name);
+      return;
+    }
+
+    let pref = null;
+    try {
+      if (typeof launcher !== 'undefined' && typeof launcher.getPreferences === 'function') {
+        pref = await launcher.getPreferences(pkg);
+      }
+    } catch (error) {
+      console.error('No se pudieron obtener las preferencias guardadas para', pkg, error);
+    }
+
+    if (pref) {
+      const prefConfig = typeof pref === 'object' && pref !== null ? { ...pref } : {};
+      prefConfig.appName = name;
+      try {
+        launchApp(pkg, prefConfig);
+        return;
+      } catch (error) {
+        console.error('No se pudo iniciar la app con las preferencias guardadas:', pkg, error);
+      }
+    }
+
+    openAppConfig(pkg, name);
+  }
+
+  async function handleItemClickFromItem(item) {
+    const data = getAppItemData(item);
+    if (!data) {
+      return;
+    }
+    await handleAppLaunch(data.packageName, data.displayName);
+  }
+
+  if (listsContainer) {
+    listsContainer.addEventListener('click', async (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const item = target.closest('.app-item');
+      if (!item) {
+        return;
+      }
+      if (item.hasAttribute('data-no-launch')) {
+        return;
+      }
+      if (suppressListScrollClick) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (target.closest('button, [role="switch"], input, select, textarea, a, [data-no-launch]')) {
+        return;
+      }
+      await handleItemClickFromItem(item);
+    });
+
+    listsContainer.addEventListener('contextmenu', (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const item = target.closest('.app-item');
+      if (!item) {
+        return;
+      }
+      if (item.hasAttribute('data-no-launch')) {
+        return;
+      }
+      const data = getAppItemData(item);
+      if (!data) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = item.getBoundingClientRect();
+      const x = event.clientX || rect.left + rect.width / 2;
+      const y = event.clientY || rect.top + rect.height / 2;
+      showContextMenu(data.packageName, data.displayName, x, y);
+    });
+  }
 
   const LETTER_ORDER = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)).concat('#');
   const SEMANTIC_ZOOM_DURATION = 400;
@@ -5129,6 +5240,7 @@ window.addEventListener('DOMContentLoaded', () => {
     li.dataset.search = `${displayName} ${pkg}`.toLowerCase();
     li.dataset.displayName = (displayName || '').toLowerCase();
     li.dataset.packageName = (pkg || '').toLowerCase();
+    li.dataset.appName = displayName ? displayName.trim() : '';
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
     if (displayName) {
@@ -5164,63 +5276,11 @@ window.addEventListener('DOMContentLoaded', () => {
     nameSpan.textContent = displayName;
     content.appendChild(nameSpan);
 
-    const handleItemClick = async () => {
-      if (!pkg) {
-        openAppConfig(pkg, displayName);
-        return;
-      }
-
-      let pref = null;
-      try {
-        if (typeof launcher !== 'undefined' && typeof launcher.getPreferences === 'function') {
-          pref = await launcher.getPreferences(pkg);
-        }
-      } catch (error) {
-        console.error('No se pudieron obtener las preferencias guardadas para', pkg, error);
-      }
-
-      if (pref) {
-        const prefConfig = typeof pref === 'object' && pref !== null ? { ...pref } : {};
-        prefConfig.appName = displayName;
-        try {
-          launchApp(pkg, prefConfig);
-          return;
-        } catch (error) {
-          console.error('No se pudo iniciar la app con las preferencias guardadas:', pkg, error);
-        }
-      }
-
-      openAppConfig(pkg, displayName);
-    };
-
-    li.addEventListener('click', (event) => {
-      if (event.button !== 0) {
-        return;
-      }
-      if (!event.target.closest('.app-item-content')) {
-        return;
-      }
-      if (suppressListScrollClick) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      handleItemClick();
-    });
-
     li.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        handleItemClick();
+        handleAppLaunch(pkg, displayName);
       }
-    });
-
-    li.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      const rect = li.getBoundingClientRect();
-      const x = event.clientX || rect.left + rect.width / 2;
-      const y = event.clientY || rect.top + rect.height / 2;
-      showContextMenu(pkg, displayName, x, y);
     });
     return li;
   }
@@ -5744,10 +5804,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const items = Array.from(allList.querySelectorAll('li.app-item'));
     const firstVisible = items.find(item => item.style.display !== 'none');
     if (!firstVisible) return;
-    const clickable = firstVisible.querySelector('.app-item-content');
-    if (clickable) {
-      clickable.click();
-    }
+    firstVisible.click();
   }
 
   search.addEventListener('input', applySearchFilter);
