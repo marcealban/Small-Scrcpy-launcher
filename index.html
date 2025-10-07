@@ -1257,6 +1257,7 @@
     overflow-y: auto;
     margin: 0;
     min-height: 0;
+    position: relative;
     -webkit-app-region: no-drag;
   }
   
@@ -1308,6 +1309,166 @@
     font-size: 12px;
     opacity: 0.7;
     transition: transform 0.2s ease;
+  }
+
+  .all-apps-header {
+    gap: 10px;
+  }
+
+  .all-apps-header > span {
+    flex: 1;
+  }
+
+  .alphabet-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #frequentSection,
+  .all-apps-header {
+    transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  .letter-section {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .letter-section.is-empty {
+    display: none;
+  }
+
+  .letter-header {
+    --semantic-translate-x: 0px;
+    --semantic-translate-y: 0px;
+    --semantic-scale-x: 1;
+    --semantic-scale-y: 1;
+    --semantic-hover-scale: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 4px;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.9);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    width: 100%;
+    transition: color 0.2s ease, background-color 0.2s ease,
+      box-shadow 0.2s ease,
+      transform 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    -webkit-app-region: no-drag;
+    transform-origin: center;
+  }
+
+  .letter-header:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .letter-header:focus-visible {
+    outline: 2px solid var(--focus-outline-color);
+    outline-offset: 2px;
+  }
+
+  .letter-header-label {
+    flex: 1;
+    text-align: left;
+  }
+
+  .letter-header-icon {
+    font-size: 12px;
+    opacity: 0.7;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .letter-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  body.semantic-zoom-active #frequentSection,
+  body.semantic-zoom-active .all-apps-header {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  body.semantic-zoom-active .letter-header {
+    justify-content: center;
+    align-items: center;
+    font-size: 24px;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4);
+    transform: translate(
+        var(--semantic-translate-x),
+        var(--semantic-translate-y)
+      )
+      scale(
+        calc(var(--semantic-scale-x) * var(--semantic-hover-scale)),
+        calc(var(--semantic-scale-y) * var(--semantic-hover-scale))
+      );
+    z-index: 6;
+  }
+
+  body.semantic-zoom-active .letter-header:hover,
+  body.semantic-zoom-active .letter-header:focus-visible {
+    --semantic-hover-scale: 1.1;
+    color: #0078d4;
+    background: rgba(0, 120, 212, 0.2);
+    box-shadow: 0 20px 40px rgba(0, 120, 212, 0.45);
+  }
+
+  body.semantic-zoom-active .letter-header-icon {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  body.semantic-zoom-active .letter-list {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #lists.semantic-zoom-active {
+    overflow: hidden;
+  }
+
+  .semantic-zoom-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    z-index: 5;
+  }
+
+  .semantic-zoom-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .section-header.collapsible.is-collapsed .section-header-icon {
@@ -2306,8 +2467,12 @@
         </button>
         <ul id="frequentList"></ul>
       </div>
-      <div class="section-header">📱 Todas las apps <button id="invertBtn">⇅</button></div>
-      <ul id="allList"></ul>
+      <div class="section-header all-apps-header">
+        <span>📱 Todas las apps</span>
+        <button id="invertBtn">⇅</button>
+      </div>
+      <ul id="allList" class="alphabet-list"></ul>
+      <div id="semanticZoomOverlay" class="semantic-zoom-overlay" aria-hidden="true"></div>
     </div>
     <div class="bottom-section">
       <button class="settings-btn" id="settingsBtn">⚙️ Configuración</button>
@@ -2632,6 +2797,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const frequentList = document.getElementById('frequentList');
   const listsContainer = document.getElementById('lists');
   const allList = document.getElementById('allList');
+  const semanticZoomOverlay = document.getElementById('semanticZoomOverlay');
   const invertBtn = document.getElementById('invertBtn');
   const wifiBtn = document.getElementById('wifiBtn');
   const ipInput = document.getElementById('ipInput');
@@ -2660,6 +2826,25 @@ window.addEventListener('DOMContentLoaded', () => {
   const scrcpyUpdateProgressMessage = document.getElementById('scrcpyUpdateProgressMessage');
   const scrcpyUpdateProgressClose = document.getElementById('scrcpyUpdateProgressClose');
   const externalLinkButtons = document.querySelectorAll('[data-open-external]');
+
+  const LETTER_ORDER = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)).concat('#');
+  const SEMANTIC_ZOOM_DURATION = 400;
+  const SEMANTIC_ZOOM_COLUMNS = 7;
+  const SEMANTIC_ZOOM_SIZE = 70;
+  const SEMANTIC_ZOOM_GAP = 16;
+
+  let letterSectionsInitialized = false;
+  let letterSectionMap = new Map();
+  let semanticZoomActive = false;
+  let semanticZoomAnimating = false;
+  let semanticZoomScrollTop = 0;
+  let semanticZoomTimer = null;
+
+  if (semanticZoomOverlay) {
+    semanticZoomOverlay.addEventListener('click', () => {
+      exitSemanticZoom();
+    });
+  }
 
   const SCRCPY_CONTEXT_INITIAL = 'initial';
   const SCRCPY_CONTEXT_UPDATE = 'update';
@@ -4530,6 +4715,285 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function resetLetterSections() {
+    letterSectionsInitialized = false;
+    letterSectionMap = new Map();
+  }
+
+  function ensureLetterSections() {
+    if (!allList || letterSectionsInitialized) {
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    LETTER_ORDER.forEach((letter) => {
+      const section = document.createElement('li');
+      section.className = 'letter-section';
+      section.dataset.letter = letter;
+
+      const header = document.createElement('button');
+      header.type = 'button';
+      header.className = 'letter-header';
+      header.dataset.letter = letter;
+      header.setAttribute(
+        'aria-label',
+        letter === '#'
+          ? 'Aplicaciones que comienzan con símbolos'
+          : `Aplicaciones que comienzan con ${letter}`
+      );
+
+      const label = document.createElement('span');
+      label.className = 'letter-header-label';
+      label.textContent = letter;
+
+      const icon = document.createElement('span');
+      icon.className = 'letter-header-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = '▾';
+
+      header.appendChild(label);
+      header.appendChild(icon);
+      header.addEventListener('click', handleLetterHeaderClick);
+
+      const list = document.createElement('ul');
+      list.className = 'letter-list';
+
+      section.appendChild(header);
+      section.appendChild(list);
+      fragment.appendChild(section);
+      letterSectionMap.set(letter, { section, header, list });
+    });
+
+    allList.appendChild(fragment);
+    letterSectionsInitialized = true;
+    updateLetterSectionVisibility();
+  }
+
+  function getLetterFromApp(app) {
+    const name = typeof app?.name === 'string' ? app.name.trim() : '';
+    const pkg = typeof app?.package === 'string' ? app.package.trim() : '';
+    const base = name || pkg;
+    if (!base) {
+      return '#';
+    }
+
+    const normalized = base.charAt(0)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    return /^[A-Z]$/.test(normalized) ? normalized : '#';
+  }
+
+  function getLetterHeaders() {
+    if (!letterSectionsInitialized) {
+      return [];
+    }
+
+    return LETTER_ORDER.map(letter => letterSectionMap.get(letter))
+      .filter(entry => entry && entry.header && !entry.section.classList.contains('is-empty'))
+      .map(entry => entry.header);
+  }
+
+  function updateLetterSectionVisibility() {
+    if (!letterSectionsInitialized) {
+      return;
+    }
+
+    letterSectionMap.forEach(({ section, list }) => {
+      const hasVisibleItems = Array.from(list.querySelectorAll('li.app-item')).some(item => {
+        if (item.dataset.skeleton === 'true') {
+          return false;
+        }
+        return item.style.display !== 'none';
+      });
+
+      section.classList.toggle('is-empty', !hasVisibleItems);
+    });
+  }
+
+  function computeSemanticZoomLayout(count) {
+    if (!listsContainer || count === 0) {
+      return [];
+    }
+
+    const containerRect = listsContainer.getBoundingClientRect();
+    const columns = Math.min(SEMANTIC_ZOOM_COLUMNS, count);
+    const rows = Math.ceil(count / columns);
+    const totalHeight = rows * SEMANTIC_ZOOM_SIZE + (rows - 1) * SEMANTIC_ZOOM_GAP;
+    const startY = containerRect.top + Math.max((containerRect.height - totalHeight) / 2, 0);
+
+    const positions = [];
+    let index = 0;
+    for (let row = 0; row < rows; row += 1) {
+      const remaining = count - row * columns;
+      const itemsInRow = row === rows - 1 ? Math.min(remaining, columns) : columns;
+      const rowWidth = itemsInRow * SEMANTIC_ZOOM_SIZE + (itemsInRow - 1) * SEMANTIC_ZOOM_GAP;
+      const startX = containerRect.left + Math.max((containerRect.width - rowWidth) / 2, 0);
+
+      for (let col = 0; col < itemsInRow; col += 1) {
+        positions[index] = {
+          x: startX + col * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP),
+          y: startY + row * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP)
+        };
+        index += 1;
+      }
+    }
+
+    return positions;
+  }
+
+  function enterSemanticZoom() {
+    if (semanticZoomActive || semanticZoomAnimating) {
+      return;
+    }
+
+    const headers = getLetterHeaders();
+    if (!headers.length) {
+      return;
+    }
+
+    const layout = computeSemanticZoomLayout(headers.length);
+    if (!layout.length) {
+      return;
+    }
+
+    semanticZoomAnimating = true;
+    semanticZoomScrollTop = listsContainer ? listsContainer.scrollTop : 0;
+
+    headers.forEach((header, index) => {
+      const rect = header.getBoundingClientRect();
+      const target = layout[index];
+      if (!target) {
+        return;
+      }
+
+      const translateX = target.x + SEMANTIC_ZOOM_SIZE / 2 - (rect.left + rect.width / 2);
+      const translateY = target.y + SEMANTIC_ZOOM_SIZE / 2 - (rect.top + rect.height / 2);
+      const scaleX = SEMANTIC_ZOOM_SIZE / rect.width;
+      const scaleY = SEMANTIC_ZOOM_SIZE / rect.height;
+
+      header.style.setProperty('--semantic-translate-x', `${translateX}px`);
+      header.style.setProperty('--semantic-translate-y', `${translateY}px`);
+      header.style.setProperty('--semantic-scale-x', scaleX.toString());
+      header.style.setProperty('--semantic-scale-y', scaleY.toString());
+    });
+
+    if (semanticZoomTimer) {
+      clearTimeout(semanticZoomTimer);
+      semanticZoomTimer = null;
+    }
+
+    requestAnimationFrame(() => {
+      if (semanticZoomOverlay) {
+        semanticZoomOverlay.classList.add('show');
+        semanticZoomOverlay.setAttribute('aria-hidden', 'false');
+      }
+      if (listsContainer) {
+        listsContainer.classList.add('semantic-zoom-active');
+        listsContainer.scrollTop = semanticZoomScrollTop;
+      }
+      document.body.classList.add('semantic-zoom-active');
+
+      semanticZoomTimer = window.setTimeout(() => {
+        semanticZoomAnimating = false;
+        semanticZoomActive = true;
+        semanticZoomTimer = null;
+      }, SEMANTIC_ZOOM_DURATION);
+    });
+  }
+
+  function exitSemanticZoom(options = {}) {
+    const { immediate = false, focusLetter } = options;
+    if (!semanticZoomActive && !semanticZoomAnimating) {
+      return;
+    }
+
+    if (semanticZoomTimer) {
+      clearTimeout(semanticZoomTimer);
+      semanticZoomTimer = null;
+    }
+
+    const headers = letterSectionsInitialized
+      ? Array.from(allList.querySelectorAll('.letter-header'))
+      : [];
+
+    const clearStyles = () => {
+      headers.forEach((header) => {
+        header.style.removeProperty('--semantic-translate-x');
+        header.style.removeProperty('--semantic-translate-y');
+        header.style.removeProperty('--semantic-scale-x');
+        header.style.removeProperty('--semantic-scale-y');
+      });
+    };
+
+    const finalize = () => {
+      clearStyles();
+      if (listsContainer) {
+        listsContainer.classList.remove('semantic-zoom-active');
+        listsContainer.scrollTop = semanticZoomScrollTop;
+      }
+      document.body.classList.remove('semantic-zoom-active');
+      if (semanticZoomOverlay) {
+        semanticZoomOverlay.classList.remove('show');
+        semanticZoomOverlay.setAttribute('aria-hidden', 'true');
+      }
+      semanticZoomActive = false;
+      semanticZoomAnimating = false;
+      if (typeof focusLetter === 'string') {
+        requestAnimationFrame(() => {
+          scrollToLetter(focusLetter);
+        });
+      }
+    };
+
+    if (immediate) {
+      finalize();
+      return;
+    }
+
+    semanticZoomAnimating = true;
+    document.body.classList.remove('semantic-zoom-active');
+    if (semanticZoomOverlay) {
+      semanticZoomOverlay.classList.remove('show');
+    }
+
+    window.setTimeout(finalize, SEMANTIC_ZOOM_DURATION);
+  }
+
+  function scrollToLetter(letter) {
+    if (!letterSectionsInitialized || !listsContainer) {
+      return;
+    }
+
+    const entry = letterSectionMap.get(letter);
+    if (!entry || !entry.section || entry.section.classList.contains('is-empty')) {
+      return;
+    }
+
+    const sectionRect = entry.section.getBoundingClientRect();
+    const containerRect = listsContainer.getBoundingClientRect();
+    const offset = sectionRect.top - containerRect.top + listsContainer.scrollTop;
+
+    listsContainer.scrollTo({
+      top: Math.max(offset - 8, 0),
+      behavior: 'smooth'
+    });
+  }
+
+  function handleLetterHeaderClick(event) {
+    const letter = event.currentTarget?.dataset?.letter;
+    if (!letter || semanticZoomAnimating) {
+      return;
+    }
+
+    if (!semanticZoomActive) {
+      enterSemanticZoom();
+    } else {
+      exitSemanticZoom({ focusLetter: letter });
+    }
+  }
+
   function createSkeletonItem() {
     const li = document.createElement('li');
     li.className = 'app-item is-skeleton';
@@ -4565,6 +5029,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     }
     if (allList) {
+      resetLetterSections();
       allList.innerHTML = '';
       for (let i = 0; i < SKELETON_ALL_COUNT; i += 1) {
         const skeleton = createSkeletonItem();
@@ -4582,6 +5047,7 @@ window.addEventListener('DOMContentLoaded', () => {
       frequentList.innerHTML = '';
     }
     if (allList) {
+      resetLetterSections();
       allList.innerHTML = '';
     }
     updateFrequentSectionDisplay();
@@ -5096,21 +5562,41 @@ window.addEventListener('DOMContentLoaded', () => {
       return ascending ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
     });
 
-    allList.innerHTML = '';
-    sorted.forEach((app, index) => {
-      const item = createItem(app);
-      item.dataset.order = String(index);
-      allList.appendChild(item);
-    });
+    if (allList) {
+      exitSemanticZoom({ immediate: true });
+      resetLetterSections();
+      allList.innerHTML = '';
+      ensureLetterSections();
+
+      sorted.forEach((app, index) => {
+        const item = createItem(app);
+        item.dataset.order = String(index);
+        const letter = getLetterFromApp(app);
+        const entry = letterSectionMap.get(letter) || letterSectionMap.get('#');
+        if (entry && entry.list) {
+          entry.list.appendChild(item);
+        } else {
+          allList.appendChild(item);
+        }
+      });
+
+      updateLetterSectionVisibility();
+    }
 
     applySearchFilter();
   }
 
   function applySearchFilter() {
+    exitSemanticZoom({ immediate: true });
+
+    if (!allList) {
+      updateFrequentSectionDisplay();
+      return;
+    }
+
     const term = (search.value || '').trim().toLowerCase();
-    const allItems = Array.from(allList.querySelectorAll('li'));
-    const skeletonItems = allItems.filter(item => item.dataset.skeleton === 'true');
-    const items = allItems.filter(item => item.dataset.skeleton !== 'true');
+    const skeletonItems = Array.from(allList.querySelectorAll('li[data-skeleton="true"]'));
+    const items = Array.from(allList.querySelectorAll('li.app-item'));
     const itemsByOriginalOrder = items.sort((a, b) => {
       const orderA = Number(a.dataset.order || 0);
       const orderB = Number(b.dataset.order || 0);
@@ -5123,8 +5609,8 @@ window.addEventListener('DOMContentLoaded', () => {
       });
       itemsByOriginalOrder.forEach(item => {
         item.style.display = 'flex';
-        allList.appendChild(item);
       });
+      updateLetterSectionVisibility();
       updateFrequentSectionDisplay();
       return;
     }
@@ -5133,29 +5619,15 @@ window.addEventListener('DOMContentLoaded', () => {
       item.style.display = 'none';
     });
 
-    const friendlyMatches = [];
-    const packageMatches = [];
-
     itemsByOriginalOrder.forEach(item => {
-      const displayName = item.dataset.displayName || '';
-      const packageName = item.dataset.packageName || item.getAttribute('data-package') || '';
+      const displayName = (item.dataset.displayName || '').toLowerCase();
+      const packageName = (item.dataset.packageName || item.getAttribute('data-package') || '').toLowerCase();
       const matchesDisplay = displayName.includes(term);
       const matchesPackage = !matchesDisplay && packageName.includes(term);
-
-      if (matchesDisplay) {
-        friendlyMatches.push(item);
-      } else if (matchesPackage) {
-        packageMatches.push(item);
-      }
-
       item.style.display = matchesDisplay || matchesPackage ? 'flex' : 'none';
     });
 
-    const orderedMatches = friendlyMatches.concat(packageMatches);
-    orderedMatches.forEach(item => {
-      allList.appendChild(item);
-    });
-
+    updateLetterSectionVisibility();
     updateFrequentSectionDisplay();
   }
 
