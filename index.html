@@ -1501,12 +1501,19 @@
     margin-bottom: 0;
   }
   
+  #lists,
+  .apps-list,
+  .app-item,
+  .app-item-content,
+  .app-item * {
+    -webkit-app-region: no-drag;
+  }
+
   .app-item {
     border-radius: 6px;
     display: flex;
     align-items: stretch;
     transition: background 0.2s ease;
-    -webkit-app-region: no-drag;
   }
 
   .app-item-content {
@@ -1519,7 +1526,6 @@
     cursor: pointer;
     font-size: 14px;
     transition: background 0.2s ease;
-    -webkit-app-region: no-drag;
   }
 
   .app-item:hover .app-item-content,
@@ -3657,7 +3663,9 @@ window.addEventListener('DOMContentLoaded', () => {
     '.retry-modal button',
     '.device-modal',
     '#lists',
+    '.apps-list',
     '.app-item',
+    '.app-item-content',
     '.app-item *'
   ].join(', ');
   let isTrackingWindowDrag = false;
@@ -3667,8 +3675,40 @@ window.addEventListener('DOMContentLoaded', () => {
   let lastDragScreenX = 0;
   let lastDragScreenY = 0;
   let releaseBodyUserSelect = null;
-  let suppressNextClick = false;
-  let suppressClickTimeoutId = null;
+  let suppressWindowDragClick = false;
+  let suppressListScrollClick = false;
+  let windowClickSuppressionTimeoutId = null;
+  let listClickSuppressionTimeoutId = null;
+  let windowDragStartTarget = null;
+
+  function isInAppList(target) {
+    if (!target || !(target instanceof Element)) return false;
+    return Boolean(target.closest('#lists, .apps-list, .app-item, .app-item-content'));
+  }
+
+  function scheduleWindowClickSuppression(duration = 120) {
+    suppressWindowDragClick = true;
+    if (windowClickSuppressionTimeoutId) {
+      clearTimeout(windowClickSuppressionTimeoutId);
+    }
+    const timeout = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 120;
+    windowClickSuppressionTimeoutId = window.setTimeout(() => {
+      suppressWindowDragClick = false;
+      windowClickSuppressionTimeoutId = null;
+    }, timeout || 0);
+  }
+
+  function scheduleListClickSuppression(duration = 80) {
+    suppressListScrollClick = true;
+    if (listClickSuppressionTimeoutId) {
+      clearTimeout(listClickSuppressionTimeoutId);
+    }
+    const timeout = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 80;
+    listClickSuppressionTimeoutId = window.setTimeout(() => {
+      suppressListScrollClick = false;
+      listClickSuppressionTimeoutId = null;
+    }, timeout || 0);
+  }
 
   function lockBodyUserSelect() {
     if (!document.body) {
@@ -3684,18 +3724,6 @@ window.addEventListener('DOMContentLoaded', () => {
         document.body.style.userSelect = previous;
       }
     };
-  }
-
-  function scheduleClickSuppression(duration = 120) {
-    suppressNextClick = true;
-    if (suppressClickTimeoutId) {
-      clearTimeout(suppressClickTimeoutId);
-    }
-    const timeout = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 120;
-    suppressClickTimeoutId = window.setTimeout(() => {
-      suppressNextClick = false;
-      suppressClickTimeoutId = null;
-    }, timeout || 0);
   }
 
   const canMoveWindow = () =>
@@ -3737,7 +3765,7 @@ window.addEventListener('DOMContentLoaded', () => {
     launcher.moveWindow(deltaX, deltaY);
   };
 
-  const stopWindowDrag = () => {
+  const stopWindowDrag = (event) => {
     if (!isTrackingWindowDrag) return;
     isTrackingWindowDrag = false;
     window.removeEventListener('mousemove', handleWindowDragMove);
@@ -3749,9 +3777,14 @@ window.addEventListener('DOMContentLoaded', () => {
       releaseBodyUserSelect = null;
     }
     if (dragInitiated) {
-      scheduleClickSuppression(120);
+      const eventTarget = event && event.target instanceof Element ? event.target : null;
+      const target = eventTarget ?? windowDragStartTarget;
+      if (!isInAppList(target)) {
+        scheduleWindowClickSuppression(120);
+      }
     }
     dragInitiated = false;
+    windowDragStartTarget = null;
   };
 
   if (windowElement) {
@@ -3778,6 +3811,7 @@ window.addEventListener('DOMContentLoaded', () => {
       startDragScreenY = event.screenY;
       lastDragScreenX = event.screenX;
       lastDragScreenY = event.screenY;
+      windowDragStartTarget = event.target instanceof Element ? event.target : null;
       if (typeof releaseBodyUserSelect === 'function') {
         releaseBodyUserSelect();
       }
@@ -3796,7 +3830,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     const interactiveSelector = 'button, input, select, textarea, a, [data-drag-exempt]';
-    const DRAG_SCROLL_THRESHOLD = 4;
+    const DRAG_SCROLL_THRESHOLD = 8;
     let activePointerId = null;
     let startClientX = 0;
     let startClientY = 0;
@@ -3860,7 +3894,6 @@ window.addEventListener('DOMContentLoaded', () => {
           return;
         }
         isDragging = true;
-        scheduleClickSuppression(160);
       }
 
       event.preventDefault();
@@ -3871,11 +3904,20 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     const finishDrag = (event) => {
-      if (event && activePointerId !== null && event.pointerId !== activePointerId) {
+      if (
+        event &&
+        activePointerId !== null &&
+        typeof event.pointerId === 'number' &&
+        event.pointerId !== activePointerId
+      ) {
         return;
       }
-      if (isDragging && event) {
+      const wasDragging = isDragging;
+      if (wasDragging && event) {
         event.preventDefault();
+      }
+      if (wasDragging) {
+        scheduleListClickSuppression(80);
       }
       resetState();
     };
@@ -3883,6 +3925,7 @@ window.addEventListener('DOMContentLoaded', () => {
     scrollElement.addEventListener('pointerup', finishDrag);
     scrollElement.addEventListener('pointercancel', finishDrag);
     scrollElement.addEventListener('lostpointercapture', finishDrag);
+    scrollElement.addEventListener('mouseleave', finishDrag);
   }
 
   setupDragScroll(listsContainer);
@@ -5157,7 +5200,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!event.target.closest('.app-item-content')) {
         return;
       }
-      if (suppressNextClick) {
+      if (suppressListScrollClick) {
         event.preventDefault();
         event.stopPropagation();
         return;
