@@ -20,6 +20,8 @@
     --window-border-color: var(--accent-border-color);
     --window-border-hover-color: var(--accent-border-hover-color);
     --focus-outline-color: var(--accent-color);
+    --semantic-zoom-target-size: 60px;
+    --semantic-zoom-font-size: 22px;
   }
 
   html, body {
@@ -1351,6 +1353,8 @@
     --semantic-translate-y: 0px;
     --semantic-scale-x: 1;
     --semantic-scale-y: 1;
+    --semantic-label-scale-x: 1;
+    --semantic-label-scale-y: 1;
     --semantic-hover-scale: 1;
     display: flex;
     align-items: center;
@@ -1388,6 +1392,7 @@
   .letter-header-label {
     flex: 1;
     text-align: left;
+    transform-origin: center;
   }
 
   .letter-header-icon {
@@ -1416,7 +1421,7 @@
   body.semantic-zoom-active .letter-header {
     justify-content: center;
     align-items: center;
-    font-size: 24px;
+    font-size: var(--semantic-zoom-font-size);
     letter-spacing: 1px;
     color: rgba(255, 255, 255, 0.95);
     background: rgba(255, 255, 255, 0.08);
@@ -1444,6 +1449,13 @@
   body.semantic-zoom-active .letter-header-icon {
     opacity: 0;
     transform: translateY(-4px);
+  }
+
+  body.semantic-zoom-active .letter-header-label {
+    transform: scale(
+      var(--semantic-label-scale-x),
+      var(--semantic-label-scale-y)
+    );
   }
 
   body.semantic-zoom-active .letter-list {
@@ -2829,9 +2841,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const LETTER_ORDER = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)).concat('#');
   const SEMANTIC_ZOOM_DURATION = 400;
-  const SEMANTIC_ZOOM_COLUMNS = 7;
-  const SEMANTIC_ZOOM_SIZE = 70;
-  const SEMANTIC_ZOOM_GAP = 16;
+  const SEMANTIC_ZOOM_COLUMNS = 5;
+  const SEMANTIC_ZOOM_SIZE = 60;
+  const SEMANTIC_ZOOM_GAP = 12;
+
+  if (document?.documentElement?.style) {
+    const zoomFontSize = Math.round(SEMANTIC_ZOOM_SIZE * 0.36);
+    document.documentElement.style.setProperty('--semantic-zoom-target-size', `${SEMANTIC_ZOOM_SIZE}px`);
+    document.documentElement.style.setProperty('--semantic-zoom-font-size', `${zoomFontSize}px`);
+  }
 
   let letterSectionsInitialized = false;
   let letterSectionMap = new Map();
@@ -4870,13 +4888,18 @@ window.addEventListener('DOMContentLoaded', () => {
 
       const translateX = target.x + SEMANTIC_ZOOM_SIZE / 2 - (rect.left + rect.width / 2);
       const translateY = target.y + SEMANTIC_ZOOM_SIZE / 2 - (rect.top + rect.height / 2);
-      const scaleX = SEMANTIC_ZOOM_SIZE / rect.width;
-      const scaleY = SEMANTIC_ZOOM_SIZE / rect.height;
+      const scaleX = rect.width > 0 ? SEMANTIC_ZOOM_SIZE / rect.width : 1;
+      const scaleY = rect.height > 0 ? SEMANTIC_ZOOM_SIZE / rect.height : 1;
+      const averageScale = scaleX > 0 && scaleY > 0 ? Math.sqrt(scaleX * scaleY) : 1;
+      const labelScaleX = scaleX !== 0 ? averageScale / scaleX : 1;
+      const labelScaleY = scaleY !== 0 ? averageScale / scaleY : 1;
 
       header.style.setProperty('--semantic-translate-x', `${translateX}px`);
       header.style.setProperty('--semantic-translate-y', `${translateY}px`);
       header.style.setProperty('--semantic-scale-x', scaleX.toString());
       header.style.setProperty('--semantic-scale-y', scaleY.toString());
+      header.style.setProperty('--semantic-label-scale-x', labelScaleX.toString());
+      header.style.setProperty('--semantic-label-scale-y', labelScaleY.toString());
     });
 
     if (semanticZoomTimer) {
@@ -5063,6 +5086,11 @@ window.addEventListener('DOMContentLoaded', () => {
     li.dataset.search = `${displayName} ${pkg}`.toLowerCase();
     li.dataset.displayName = (displayName || '').toLowerCase();
     li.dataset.packageName = (pkg || '').toLowerCase();
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    if (displayName) {
+      li.setAttribute('aria-label', displayName);
+    }
 
     const content = document.createElement('div');
     content.className = 'app-item-content';
@@ -5094,21 +5122,41 @@ window.addEventListener('DOMContentLoaded', () => {
     content.appendChild(nameSpan);
 
     const handleItemClick = async () => {
-      if (typeof launcher !== 'undefined') {
-        const pref = await launcher.getPreferences(pkg);
-        if (pref) {
-          const prefConfig = typeof pref === 'object' && pref !== null ? { ...pref } : {};
-          prefConfig.appName = displayName;
-          launchApp(pkg, prefConfig);
-        } else {
-          openAppConfig(pkg, displayName);
-        }
-      } else {
+      if (!pkg) {
         openAppConfig(pkg, displayName);
+        return;
       }
+
+      let pref = null;
+      try {
+        if (typeof launcher !== 'undefined' && typeof launcher.getPreferences === 'function') {
+          pref = await launcher.getPreferences(pkg);
+        }
+      } catch (error) {
+        console.error('No se pudieron obtener las preferencias guardadas para', pkg, error);
+      }
+
+      if (pref) {
+        const prefConfig = typeof pref === 'object' && pref !== null ? { ...pref } : {};
+        prefConfig.appName = displayName;
+        try {
+          launchApp(pkg, prefConfig);
+          return;
+        } catch (error) {
+          console.error('No se pudo iniciar la app con las preferencias guardadas:', pkg, error);
+        }
+      }
+
+      openAppConfig(pkg, displayName);
     };
 
-    content.addEventListener('click', (event) => {
+    li.addEventListener('click', (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      if (!event.target.closest('.app-item-content')) {
+        return;
+      }
       if (suppressNextClick) {
         event.preventDefault();
         event.stopPropagation();
@@ -5116,9 +5164,20 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       handleItemClick();
     });
-    content.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      showContextMenu(pkg, displayName, e.clientX, e.clientY);
+
+    li.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        handleItemClick();
+      }
+    });
+
+    li.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      const rect = li.getBoundingClientRect();
+      const x = event.clientX || rect.left + rect.width / 2;
+      const y = event.clientY || rect.top + rect.height / 2;
+      showContextMenu(pkg, displayName, x, y);
     });
     return li;
   }
