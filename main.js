@@ -91,6 +91,7 @@ let ongoingScrcpyDownload = null;
 let installedScrcpyInfo = null;
 
 let cachedGlobalSettings = null;
+let cachedAppLabels = new Map();
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
 let cursorBroadcastInterval = null;
@@ -835,7 +836,7 @@ async function readExtractedAppsFromDisk() {
       ? parsed.apps
       : [];
 
-  return list
+  const normalized = list
     .map((entry) => {
       if (!entry || typeof entry !== 'object') return null;
       const pkg = typeof entry.package === 'string' && entry.package.trim()
@@ -871,6 +872,18 @@ async function readExtractedAppsFromDisk() {
       };
     })
     .filter(Boolean);
+
+  const nextLabelCache = new Map();
+  for (const app of normalized) {
+    if (!app || typeof app !== 'object') continue;
+    const pkg = typeof app.package === 'string' ? app.package.trim() : '';
+    const name = typeof app.name === 'string' ? app.name.trim() : '';
+    if (!pkg || !name) continue;
+    nextLabelCache.set(pkg, name);
+  }
+  cachedAppLabels = nextLabelCache;
+
+  return normalized;
 }
 
 async function cleanupExtraction(deviceId, scrcpyProcess) {
@@ -2657,6 +2670,28 @@ ipcMain.handle('load-extracted-apps', async () => {
   const apps = await readExtractedAppsFromDisk();
   return apps;
 });
+
+function getCachedLabel(packageName) {
+  if (typeof packageName !== 'string') {
+    return null;
+  }
+
+  const normalized = packageName.trim();
+  if (!normalized) {
+    return null;
+  }
+
+  if (!(cachedAppLabels instanceof Map)) {
+    return null;
+  }
+
+  const label = cachedAppLabels.get(normalized);
+  if (typeof label === 'string' && label.trim()) {
+    return label.trim();
+  }
+
+  return null;
+}
 
 ipcMain.handle('launch-app', async (event, pkg, config) => {
   config = config && typeof config === 'object' ? config : {};
