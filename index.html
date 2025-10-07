@@ -781,10 +781,6 @@
     color: #1a1a1a;
   }
 
-  body[data-theme='light'] .select-option select option {
-    color: #0b1120;
-  }
-
   body[data-theme='light'] .resolution-input::placeholder {
     color: rgba(0, 0, 0, 0.4);
   }
@@ -812,23 +808,33 @@
     background: #005a9e;
   }
 
-  body[data-theme='light'] .select-option label {
+  body[data-theme='light'] .toggle-option {
+    background: rgba(15, 23, 42, 0.05);
+    border-color: rgba(148, 163, 184, 0.45);
+  }
+
+  body[data-theme='light'] .toggle-option .toggle-text {
     color: #0b1120;
   }
 
-  body[data-theme='light'] .select-option select {
-    background: rgba(255, 255, 255, 0.92);
-    border-color: var(--accent-border-color);
-    color: #0b1120;
+  body[data-theme='light'] .toggle-option .toggle-subtext {
+    color: rgba(15, 23, 42, 0.6);
   }
 
-  body[data-theme='light'] .select-option select:focus {
-    border-color: var(--accent-border-hover-color);
-    background: var(--accent-soft-bg);
+  body[data-theme='light'] .toggle-input:checked + .toggle-slider {
+    background: rgba(0, 120, 212, 0.75);
   }
 
-  body[data-theme='light'] .checkbox-option label {
-    color: #0b1120;
+  body[data-theme='light'] .toggle-slider {
+    background: rgba(15, 23, 42, 0.18);
+  }
+
+  body[data-theme='light'] .toggle-reset-btn {
+    color: #005a9e;
+  }
+
+  body[data-theme='light'] .toggle-reset-btn:hover {
+    color: #0b6fc2;
   }
 
   .scrcpy-update-notice-backdrop {
@@ -2100,52 +2106,109 @@
   .save-options {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
-  .checkbox-option {
+  .toggle-option {
     display: flex;
     align-items: center;
-    gap: 10px;
-    cursor: pointer;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
   }
 
-  .checkbox-option input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
-  }
-
-  .checkbox-option label {
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.9);
-    cursor: pointer;
-  }
-
-  .select-option {
+  .toggle-option .toggle-text {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-  }
-
-  .select-option label {
+    gap: 4px;
     font-size: 12px;
     color: rgba(255, 255, 255, 0.9);
   }
 
-  .select-option select {
-    padding: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
-    font-size: 13px;
-    cursor: pointer;
-    transition: border-color 0.2s ease, background 0.2s ease;
+  .toggle-option .toggle-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  .select-option select:focus {
-    outline: 2px solid var(--focus-outline-color);
+  .toggle-option .toggle-subtext {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  label.toggle-option {
+    cursor: pointer;
+  }
+
+  .toggle-reset-btn {
+    -webkit-app-region: no-drag;
+    background: none;
+    border: none;
+    color: #67a8ff;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0;
+    text-decoration: underline;
+  }
+
+  .toggle-reset-btn:hover {
+    color: #8cc0ff;
+  }
+
+  .toggle-switch {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .toggle-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .toggle-slider {
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    transition: background 0.2s ease;
+    position: relative;
+  }
+
+  .toggle-slider::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+
+  .toggle-input:checked + .toggle-slider {
+    background: rgba(0, 120, 212, 0.7);
+  }
+
+  .toggle-input:checked + .toggle-slider::after {
+    transform: translateX(20px);
+    background: rgba(255, 255, 255, 0.95);
+  }
+
+  .toggle-input:focus-visible + .toggle-slider {
+    outline: 2px solid rgba(0, 120, 212, 0.35);
     outline-offset: 2px;
   }
 
@@ -2381,22 +2444,33 @@
       </button>
 
       <div class="save-options">
-        <div class="select-option">
-          <label for="vdCloseBehavior">Comportamiento al cerrar</label>
-          <select id="vdCloseBehavior">
-            <option value="inherit">Usar configuración global</option>
-            <option value="keep">Mantener aplicación abierta</option>
-            <option value="close">Cerrar aplicación</option>
-          </select>
+        <div class="toggle-option" id="vdCloseBehaviorContainer">
+          <div class="toggle-text">
+            <span id="vdCloseBehaviorText">Mantener aplicación abierta al salir.</span>
+            <span id="vdCloseBehaviorSubtext" class="toggle-subtext" hidden>Usando configuración global</span>
+          </div>
+          <div class="toggle-actions">
+            <button id="vdCloseBehaviorReset" class="toggle-reset-btn" type="button" hidden>Usar configuración global</button>
+            <label class="toggle-switch">
+              <input type="checkbox" id="vdCloseBehaviorToggle" class="toggle-input" role="switch" aria-checked="false" />
+              <span class="toggle-slider" aria-hidden="true"></span>
+            </label>
+          </div>
         </div>
-        <div class="checkbox-option">
-          <input type="checkbox" id="saveForThisApp">
-          <label for="saveForThisApp">Guardar configuración para esta app</label>
-        </div>
-        <div class="checkbox-option">
-          <input type="checkbox" id="saveForAllApps">
-          <label for="saveForAllApps">Guardar para todas las apps</label>
-        </div>
+        <label class="toggle-option" for="saveForThisApp">
+          <span class="toggle-text">Guardar configuración para esta app</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="saveForThisApp" class="toggle-input" role="switch" aria-checked="false" />
+            <span class="toggle-slider" aria-hidden="true"></span>
+          </span>
+        </label>
+        <label class="toggle-option" for="saveForAllApps">
+          <span class="toggle-text">Guardar para todas las apps</span>
+          <span class="toggle-switch">
+            <input type="checkbox" id="saveForAllApps" class="toggle-input" role="switch" aria-checked="false" />
+            <span class="toggle-slider" aria-hidden="true"></span>
+          </span>
+        </label>
       </div>
     </div>
   </div>
@@ -3342,7 +3416,10 @@ window.addEventListener('DOMContentLoaded', () => {
   const heightInput = document.getElementById('heightInput');
   const densityInput = document.getElementById('densityInput');
   const executeBtn = document.getElementById('executeBtn');
-  const vdCloseBehavior = document.getElementById('vdCloseBehavior');
+  const vdCloseBehaviorToggle = document.getElementById('vdCloseBehaviorToggle');
+  const vdCloseBehaviorText = document.getElementById('vdCloseBehaviorText');
+  const vdCloseBehaviorSubtext = document.getElementById('vdCloseBehaviorSubtext');
+  const vdCloseBehaviorReset = document.getElementById('vdCloseBehaviorReset');
   const saveForThisApp = document.getElementById('saveForThisApp');
   const saveForAllApps = document.getElementById('saveForAllApps');
 
@@ -3369,7 +3446,7 @@ window.addEventListener('DOMContentLoaded', () => {
     '.wifi-section',
     '.section-header',
     '.shortcuts-content',
-    '.checkbox-option',
+    '.toggle-option',
     '.resolution-inputs',
     '.top-btns',
     '.alert-banner',
@@ -4595,6 +4672,8 @@ window.addEventListener('DOMContentLoaded', () => {
     verticalBtn.disabled = false;
     saveForThisApp.checked = false;
     saveForAllApps.checked = false;
+    syncSwitchAria(saveForThisApp);
+    syncSwitchAria(saveForAllApps);
     if (typeof pref.keepAppOpenOnClose !== 'undefined') {
       setSelectedKeepPreference(pref.keepAppOpenOnClose);
     } else {
@@ -4645,26 +4724,68 @@ window.addEventListener('DOMContentLoaded', () => {
     contextMenu.style.top = `${adjustedY}px`;
   }
 
-  function setSelectedKeepPreference(value) {
-    if (!vdCloseBehavior) return;
+  function resolveKeepPreferenceMode(value) {
     if (value === true || value === 'keep') {
-      vdCloseBehavior.value = 'keep';
-      return;
+      return 'keep';
     }
     if (value === false || value === 'close') {
-      vdCloseBehavior.value = 'close';
+      return 'close';
+    }
+    return 'inherit';
+  }
+
+  function updateVdCloseBehaviorUI(mode) {
+    if (!vdCloseBehaviorToggle || !vdCloseBehaviorText) return;
+    const normalizedMode = mode === 'close' || mode === 'keep' ? mode : 'inherit';
+    vdCloseBehaviorToggle.dataset.mode = normalizedMode;
+
+    if (normalizedMode === 'close') {
+      vdCloseBehaviorToggle.checked = true;
+      vdCloseBehaviorToggle.setAttribute('aria-checked', 'true');
+      vdCloseBehaviorText.textContent = 'Cerrar aplicación al salir.';
+      if (vdCloseBehaviorSubtext) {
+        vdCloseBehaviorSubtext.hidden = true;
+      }
+      if (vdCloseBehaviorReset) {
+        vdCloseBehaviorReset.hidden = false;
+      }
       return;
     }
-    vdCloseBehavior.value = 'inherit';
+
+    vdCloseBehaviorToggle.checked = false;
+    vdCloseBehaviorToggle.setAttribute('aria-checked', 'false');
+    vdCloseBehaviorText.textContent = 'Mantener aplicación abierta al salir.';
+
+    if (normalizedMode === 'keep') {
+      if (vdCloseBehaviorSubtext) {
+        vdCloseBehaviorSubtext.hidden = true;
+      }
+      if (vdCloseBehaviorReset) {
+        vdCloseBehaviorReset.hidden = false;
+      }
+      return;
+    }
+
+    if (vdCloseBehaviorSubtext) {
+      vdCloseBehaviorSubtext.hidden = false;
+      vdCloseBehaviorSubtext.textContent = 'Usando configuración global';
+    }
+    if (vdCloseBehaviorReset) {
+      vdCloseBehaviorReset.hidden = true;
+    }
+  }
+
+  function setSelectedKeepPreference(value) {
+    updateVdCloseBehaviorUI(resolveKeepPreferenceMode(value));
   }
 
   function getSelectedKeepPreference() {
-    if (!vdCloseBehavior) return null;
-    const value = vdCloseBehavior.value;
-    if (value === 'keep') {
+    if (!vdCloseBehaviorToggle) return null;
+    const mode = vdCloseBehaviorToggle.dataset.mode;
+    if (mode === 'keep') {
       return true;
     }
-    if (value === 'close') {
+    if (mode === 'close') {
       return false;
     }
     return null;
@@ -4752,18 +4873,44 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Prevent both checkboxes from being selected
-  saveForThisApp.addEventListener('change', () => {
-    if (saveForThisApp.checked) {
-      saveForAllApps.checked = false;
-    }
-  });
+  const syncSwitchAria = (input) => {
+    if (!input) return;
+    input.setAttribute('aria-checked', input.checked ? 'true' : 'false');
+  };
 
-  saveForAllApps.addEventListener('change', () => {
-    if (saveForAllApps.checked) {
-      saveForThisApp.checked = false;
-    }
-  });
+  if (saveForThisApp && saveForAllApps) {
+    saveForThisApp.addEventListener('change', () => {
+      if (saveForThisApp.checked) {
+        saveForAllApps.checked = false;
+        syncSwitchAria(saveForAllApps);
+      }
+      syncSwitchAria(saveForThisApp);
+    });
+
+    saveForAllApps.addEventListener('change', () => {
+      if (saveForAllApps.checked) {
+        saveForThisApp.checked = false;
+        syncSwitchAria(saveForThisApp);
+      }
+      syncSwitchAria(saveForAllApps);
+    });
+
+    syncSwitchAria(saveForThisApp);
+    syncSwitchAria(saveForAllApps);
+  }
+
+  if (vdCloseBehaviorToggle) {
+    vdCloseBehaviorToggle.addEventListener('change', () => {
+      updateVdCloseBehaviorUI(vdCloseBehaviorToggle.checked ? 'close' : 'keep');
+    });
+    updateVdCloseBehaviorUI('inherit');
+  }
+
+  if (vdCloseBehaviorReset) {
+    vdCloseBehaviorReset.addEventListener('click', () => {
+      updateVdCloseBehaviorUI('inherit');
+    });
+  }
 
   function getAppDisplayName(packageName) {
     const match = allPackages.find(app => app.package === packageName);
