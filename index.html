@@ -4628,6 +4628,7 @@ window.addEventListener('DOMContentLoaded', () => {
     content.appendChild(nameSpan);
 
     const handleItemClick = async () => {
+      clearSearchInput();
       if (typeof launcher !== 'undefined') {
         const pref = await launcher.getPreferences(pkg);
         if (pref) {
@@ -5176,6 +5177,18 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  function clearSearchInput({ focus = false } = {}) {
+    if (!search) return;
+    const hadValue = search.value !== '';
+    if (hadValue) {
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (focus) {
+      search.focus();
+    }
+  }
+
   search.addEventListener('input', applySearchFilter);
 
   search.addEventListener('keydown', event => {
@@ -5188,10 +5201,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   if (clearSearchBtn) {
     clearSearchBtn.addEventListener('click', () => {
-      if (!search) return;
-      search.value = '';
-      search.dispatchEvent(new Event('input', { bubbles: true }));
-      search.focus();
+      clearSearchInput({ focus: true });
     });
   }
 
