@@ -5633,6 +5633,8 @@ window.addEventListener('DOMContentLoaded', () => {
   function launchApp(packageName, config = {}) {
     console.log('Launching app:', packageName, config);
 
+    clearSearchInput();
+
     const counts = loadCounts();
     counts[packageName] = (counts[packageName] || 0) + 1;
     saveCounts(counts);
@@ -5869,6 +5871,19 @@ window.addEventListener('DOMContentLoaded', () => {
     updateFrequentSectionDisplay();
   }
 
+  function clearSearchInput(options = {}) {
+    if (!search) return;
+    const { focus = false } = options;
+    const hadValue = Boolean(search.value);
+    if (hadValue) {
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (focus && typeof search.focus === 'function') {
+      search.focus({ preventScroll: true });
+    }
+  }
+
   // Event listeners para búsqueda e inversión
   invertBtn.addEventListener('click', () => {
     ascending = !ascending;
@@ -5950,10 +5965,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   if (clearSearchBtn) {
     clearSearchBtn.addEventListener('click', () => {
-      if (!search) return;
-      search.value = '';
-      search.dispatchEvent(new Event('input', { bubbles: true }));
-      search.focus();
+      clearSearchInput({ focus: true });
     });
   }
 
