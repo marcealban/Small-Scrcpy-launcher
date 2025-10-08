@@ -1470,7 +1470,10 @@
 
   .semantic-zoom-overlay {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     border-radius: inherit;
     background: rgba(0, 0, 0, 0.75);
     backdrop-filter: blur(4px);
@@ -1478,6 +1481,10 @@
     pointer-events: none;
     transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
     z-index: 5;
+  }
+
+  #lists.semantic-zoom-overlay-active .semantic-zoom-overlay {
+    opacity: 1;
   }
 
   .semantic-zoom-overlay.show {
@@ -5057,13 +5064,17 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     semanticZoomAnimating = true;
-    semanticZoomScrollTop = listsContainer ? listsContainer.scrollTop : 0;
+    const currentScrollTop = listsContainer ? listsContainer.scrollTop : 0;
+    const containerRect = listsContainer
+      ? listsContainer.getBoundingClientRect()
+      : { top: 0, left: 0 };
+    semanticZoomScrollTop = currentScrollTop;
 
     const initialPositions = headers.map((header) => {
       const rect = header.getBoundingClientRect();
       return {
-        top: rect.top,
-        left: rect.left
+        top: rect.top - containerRect.top + currentScrollTop,
+        left: rect.left - containerRect.left
       };
     });
 
@@ -5077,8 +5088,11 @@ window.addEventListener('DOMContentLoaded', () => {
       semanticZoomOverlay.setAttribute('aria-hidden', 'false');
     }
     if (listsContainer) {
-      listsContainer.classList.add('semantic-zoom-active');
-      listsContainer.scrollTop = semanticZoomScrollTop;
+      listsContainer.classList.add(
+        'semantic-zoom-active',
+        'semantic-zoom-overlay-active'
+      );
+      listsContainer.scrollTop = currentScrollTop;
     }
     document.body.classList.add('semantic-zoom-active');
 
@@ -5097,8 +5111,6 @@ window.addEventListener('DOMContentLoaded', () => {
     void headers[0]?.offsetWidth;
 
     requestAnimationFrame(() => {
-      const scrollOffset = listsContainer ? listsContainer.scrollTop : 0;
-
       headers.forEach((header, index) => {
         const target = layout[index];
         if (!target) {
@@ -5107,7 +5119,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         header.style.transition = '';
         header.style.left = `${target.x}px`;
-        header.style.top = `${target.y + scrollOffset}px`;
+        header.style.top = `${target.y + currentScrollTop}px`;
       });
 
       semanticZoomTimer = window.setTimeout(() => {
@@ -5144,7 +5156,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const finalize = () => {
       clearStyles();
       if (listsContainer) {
-        listsContainer.classList.remove('semantic-zoom-active');
+        listsContainer.classList.remove(
+          'semantic-zoom-active',
+          'semantic-zoom-overlay-active'
+        );
         listsContainer.scrollTop = semanticZoomScrollTop;
       }
       document.body.classList.remove('semantic-zoom-active');
