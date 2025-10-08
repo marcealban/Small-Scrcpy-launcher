@@ -1509,15 +1509,6 @@
     z-index: 20;
   }
 
-  #lists.semantic-zoom-overlay-active .semantic-zoom-overlay {
-    opacity: 1;
-  }
-
-  .semantic-zoom-overlay.show {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
   .section-header.collapsible.is-collapsed .section-header-icon {
     transform: rotate(-90deg);
   }
@@ -5149,15 +5140,8 @@ window.addEventListener('DOMContentLoaded', () => {
       semanticZoomTimer = null;
     }
 
-    if (semanticZoomOverlay) {
-      semanticZoomOverlay.classList.add('show');
-      semanticZoomOverlay.setAttribute('aria-hidden', 'false');
-    }
     if (listsContainer) {
-      listsContainer.classList.add(
-        'semantic-zoom-active',
-        'semantic-zoom-overlay-active'
-      );
+      listsContainer.classList.add('semantic-zoom-active');
       listsContainer.scrollTop = currentScrollTop;
     }
     document.body.classList.add('semantic-zoom-active');
@@ -5222,17 +5206,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const finalize = () => {
       clearStyles();
       if (listsContainer) {
-        listsContainer.classList.remove(
-          'semantic-zoom-active',
-          'semantic-zoom-overlay-active'
-        );
+        listsContainer.classList.remove('semantic-zoom-active');
         listsContainer.scrollTop = semanticZoomScrollTop;
       }
       document.body.classList.remove('semantic-zoom-active');
-      if (semanticZoomOverlay) {
-        semanticZoomOverlay.classList.remove('show');
-        semanticZoomOverlay.setAttribute('aria-hidden', 'true');
-      }
       semanticZoomActive = false;
       semanticZoomAnimating = false;
       if (typeof focusLetter === 'string') {
@@ -5249,9 +5226,6 @@ window.addEventListener('DOMContentLoaded', () => {
 
     semanticZoomAnimating = true;
     document.body.classList.remove('semantic-zoom-active');
-    if (semanticZoomOverlay) {
-      semanticZoomOverlay.classList.remove('show');
-    }
 
     window.setTimeout(finalize, SEMANTIC_ZOOM_DURATION);
   }
