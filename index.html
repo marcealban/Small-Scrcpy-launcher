@@ -1509,6 +1509,13 @@
     -webkit-app-region: no-drag;
   }
 
+  .app-item,
+  .app-item-content,
+  .app-item * {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+
   .app-item {
     border-radius: 6px;
     display: flex;
@@ -2913,11 +2920,12 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!(target instanceof Element)) {
         return;
       }
+      const item = target.closest('.app-item');
       if (typeof window !== 'undefined' && window.suppressListScrollClick) {
+        console.log('[DEBUG] Click suprimido en item:', item?.dataset?.packageName || 'unknown');
         event.preventDefault();
         return;
       }
-      const item = target.closest('.app-item');
       if (!item) {
         return;
       }
@@ -3948,8 +3956,8 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const interactiveSelector = 'button, input, select, textarea, a, [data-drag-exempt]';
-    const DRAG_SCROLL_THRESHOLD = 8;
+    const interactiveSelector = 'button, input, select, textarea, a, [data-drag-exempt], .app-item, .app-item *, .section-header, .letter-header';
+    const DRAG_SCROLL_THRESHOLD = 12;
     let activePointerId = null;
     let startClientX = 0;
     let startClientY = 0;
@@ -4032,10 +4040,18 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const wasDragging = isDragging;
+
+      const totalDeltaX = Math.abs((event?.clientX ?? lastClientX) - startClientX);
+      const totalDeltaY = Math.abs((event?.clientY ?? lastClientY) - startClientY);
+      const totalDistance = Math.sqrt(totalDeltaX * totalDeltaX + totalDeltaY * totalDeltaY);
+      const shouldSuppressClick = wasDragging && totalDistance > 15;
+
       if (wasDragging && event) {
         event.preventDefault();
       }
-      if (wasDragging) {
+
+      if (shouldSuppressClick) {
+        console.log('[DEBUG] Activando supresión de click por drag, distancia:', totalDistance);
         scheduleListClickSuppression(80);
       }
       resetState();
