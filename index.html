@@ -5208,12 +5208,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     const headersToAnimate = Array.from(semanticZoomInitialPositions.keys());
-    const allHeadersForCleanup = letterSectionsInitialized
+    const headers = letterSectionsInitialized
       ? Array.from(allList.querySelectorAll('.letter-header'))
       : [];
 
     const clearStyles = () => {
-      allHeadersForCleanup.forEach((header) => {
+      headers.forEach((header) => {
         header.style.removeProperty('position');
         header.style.removeProperty('left');
         header.style.removeProperty('top');
