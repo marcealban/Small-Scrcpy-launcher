@@ -686,6 +686,7 @@
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
   }
 
+  body[data-theme='light'] .scrcpy-download-title,
   body[data-theme='light'] .scrcpy-update-title,
   body[data-theme='light'] .scrcpy-update-progress-title {
     color: #1a1a1a;
@@ -713,6 +714,29 @@
     border-color: rgba(0, 0, 0, 0.15);
     background: rgba(0, 0, 0, 0.06);
     color: #1a1a1a;
+  }
+
+  body[data-theme='light'] .letter-header {
+    color: rgba(0, 0, 0, 0.82);
+  }
+
+  body[data-theme='light'] .letter-header:hover {
+    background: rgba(0, 0, 0, 0.08);
+  }
+
+  body[data-theme='light'].semantic-zoom-active .letter-header {
+    color: rgba(0, 0, 0, 0.9);
+    background: rgba(0, 0, 0, 0.08);
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  }
+
+  body[data-theme='light'].semantic-zoom-active .letter-header:hover,
+  body[data-theme='light'].semantic-zoom-active .letter-header:focus-visible {
+    color: rgba(0, 0, 0, 0.95);
+    background: rgba(0, 120, 212, 0.2);
+    border-color: rgba(0, 120, 212, 0.25);
+    box-shadow: 0 6px 20px rgba(0, 120, 212, 0.2);
   }
 
   body[data-theme='light'] .scrcpy-download-close:hover,
