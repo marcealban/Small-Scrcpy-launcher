@@ -5147,6 +5147,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     document.body.classList.add('semantic-zoom-active');
 
+    if (semanticZoomOverlay) {
+      semanticZoomOverlay.style.opacity = '1';
+      semanticZoomOverlay.style.pointerEvents = 'auto';
+      semanticZoomOverlay.setAttribute('aria-hidden', 'false');
+    }
+
     semanticZoomInitialPositions = new Map();
 
     headers.forEach((header, index) => {
@@ -5215,6 +5221,11 @@ window.addEventListener('DOMContentLoaded', () => {
         listsContainer.scrollTop = semanticZoomScrollTop;
       }
       document.body.classList.remove('semantic-zoom-active');
+      if (semanticZoomOverlay) {
+        semanticZoomOverlay.style.opacity = '0';
+        semanticZoomOverlay.style.pointerEvents = 'none';
+        semanticZoomOverlay.setAttribute('aria-hidden', 'true');
+      }
       semanticZoomActive = false;
       semanticZoomAnimating = false;
       if (typeof focusLetter === 'string') {
@@ -5245,7 +5256,11 @@ window.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    document.body.classList.remove('semantic-zoom-active');
+    if (semanticZoomOverlay) {
+      semanticZoomOverlay.style.opacity = '0';
+      semanticZoomOverlay.style.pointerEvents = 'none';
+      semanticZoomOverlay.setAttribute('aria-hidden', 'true');
+    }
 
     requestAnimationFrame(() => {
       headers.forEach((header) => {
