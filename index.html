@@ -2913,16 +2913,15 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!(target instanceof Element)) {
         return;
       }
+      if (typeof window !== 'undefined' && window.suppressListScrollClick) {
+        event.preventDefault();
+        return;
+      }
       const item = target.closest('.app-item');
       if (!item) {
         return;
       }
       if (item.hasAttribute('data-no-launch')) {
-        return;
-      }
-      if (suppressListScrollClick) {
-        event.preventDefault();
-        event.stopPropagation();
         return;
       }
       if (target.closest('button, [role="switch"], input, select, textarea, a, [data-no-launch]')) {
@@ -3792,9 +3791,18 @@ window.addEventListener('DOMContentLoaded', () => {
   let listClickSuppressionTimeoutId = null;
   let windowDragStartTarget = null;
 
+  const setGlobalListClickSuppression = (value) => {
+    suppressListScrollClick = Boolean(value);
+    if (typeof window !== 'undefined') {
+      window.suppressListScrollClick = suppressListScrollClick;
+    }
+  };
+
+  setGlobalListClickSuppression(false);
+
   function isInAppList(target) {
     if (!target || !(target instanceof Element)) return false;
-    return Boolean(target.closest('#lists, .apps-list, .app-item, .app-item-content'));
+    return Boolean(target.closest('#lists, .apps-list, .app-item'));
   }
 
   function scheduleWindowClickSuppression(duration = 120) {
@@ -3810,13 +3818,13 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function scheduleListClickSuppression(duration = 80) {
-    suppressListScrollClick = true;
+    setGlobalListClickSuppression(true);
     if (listClickSuppressionTimeoutId) {
       clearTimeout(listClickSuppressionTimeoutId);
     }
     const timeout = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 80;
     listClickSuppressionTimeoutId = window.setTimeout(() => {
-      suppressListScrollClick = false;
+      setGlobalListClickSuppression(false);
       listClickSuppressionTimeoutId = null;
     }, timeout || 0);
   }
@@ -4320,12 +4328,14 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
+    if (isInAppList(e.target)) return;
     if (isContextMenuVisible() && !eventTargetsContextMenu(e)) {
       hideContextMenu();
     }
   });
 
   document.addEventListener('contextmenu', (e) => {
+    if (isInAppList(e.target)) return;
     if (isContextMenuVisible() && !eventTargetsContextMenu(e)) {
       hideContextMenu();
     }
