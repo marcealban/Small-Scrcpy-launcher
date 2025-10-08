@@ -5254,18 +5254,22 @@ window.addEventListener('DOMContentLoaded', () => {
 
     semanticZoomAnimating = true;
 
-    const containerRect = listsContainer
-      ? listsContainer.getBoundingClientRect()
-      : { top: 0, left: 0 };
-    const currentScrollTop = listsContainer ? listsContainer.scrollTop : 0;
-
     const startPositions = new Map();
     headersToAnimate.forEach((header) => {
-      const rect = header.getBoundingClientRect();
-      startPositions.set(header, {
-        left: rect.left - containerRect.left,
-        top: rect.top - containerRect.top + currentScrollTop
-      });
+      let left = Number.parseFloat(header.style.left ?? '');
+      let top = Number.parseFloat(header.style.top ?? '');
+
+      if (Number.isNaN(left) || Number.isNaN(top)) {
+        const computed = window.getComputedStyle(header);
+        if (Number.isNaN(left)) {
+          left = Number.parseFloat(computed.left || '0');
+        }
+        if (Number.isNaN(top)) {
+          top = Number.parseFloat(computed.top || '0');
+        }
+      }
+
+      startPositions.set(header, { left: Number.isNaN(left) ? 0 : left, top: Number.isNaN(top) ? 0 : top });
     });
 
     if (semanticZoomOverlay) {
