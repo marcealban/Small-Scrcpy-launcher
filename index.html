@@ -1377,7 +1377,7 @@
       box-shadow 0.2s ease,
       transform 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
     -webkit-app-region: no-drag;
-    transform-origin: center;
+    transform-origin: center center;
   }
 
   .letter-header:hover {
@@ -1422,11 +1422,14 @@
     justify-content: center;
     align-items: center;
     font-size: var(--semantic-zoom-font-size);
-    letter-spacing: 0.5px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
     color: rgba(255, 255, 255, 0.95);
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     transform: translate(
         var(--semantic-translate-x),
         var(--semantic-translate-y)
@@ -1438,15 +1441,17 @@
     z-index: 6;
     transition: transform 400ms cubic-bezier(0.22, 0.61, 0.36, 1),
       background 200ms ease,
-      box-shadow 200ms ease;
+      box-shadow 200ms ease,
+      border-color 200ms ease;
   }
 
   body.semantic-zoom-active .letter-header:hover,
   body.semantic-zoom-active .letter-header:focus-visible {
-    --semantic-hover-scale: 1.08;
+    --semantic-hover-scale: 1.12;
     color: #fff;
-    background: rgba(0, 120, 212, 0.85);
-    box-shadow: 0 6px 20px rgba(0, 120, 212, 0.4);
+    background: rgba(0, 120, 212, 0.9);
+    box-shadow: 0 6px 20px rgba(0, 120, 212, 0.5);
+    border-color: rgba(0, 120, 212, 0.4);
   }
 
   body.semantic-zoom-active .letter-header-icon {
@@ -1459,6 +1464,11 @@
       var(--semantic-label-scale-x),
       var(--semantic-label-scale-y)
     );
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
   }
 
   body.semantic-zoom-active .letter-list {
@@ -2969,12 +2979,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const LETTER_ORDER = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)).concat('#');
   const SEMANTIC_ZOOM_DURATION = 400;
-  const SEMANTIC_ZOOM_COLUMNS = 6;
-  const SEMANTIC_ZOOM_SIZE = 42;
-  const SEMANTIC_ZOOM_GAP = 8;
+  const SEMANTIC_ZOOM_COLUMNS = 5;
+  const SEMANTIC_ZOOM_SIZE = 48;
+  const SEMANTIC_ZOOM_GAP = 10;
 
   if (document?.documentElement?.style) {
-    const zoomFontSize = Math.round(SEMANTIC_ZOOM_SIZE * 0.43);
+    const zoomFontSize = Math.round(SEMANTIC_ZOOM_SIZE * 0.5);
     document.documentElement.style.setProperty('--semantic-zoom-target-size', `${SEMANTIC_ZOOM_SIZE}px`);
     document.documentElement.style.setProperty('--semantic-zoom-font-size', `${zoomFontSize}px`);
   }
@@ -5023,16 +5033,19 @@ window.addEventListener('DOMContentLoaded', () => {
     const columns = Math.min(SEMANTIC_ZOOM_COLUMNS, count);
     const rows = Math.ceil(count / columns);
 
+    // Dimensiones totales del grid
     const gridWidth =
       columns * SEMANTIC_ZOOM_SIZE + (columns - 1) * SEMANTIC_ZOOM_GAP;
     const gridHeight =
       rows * SEMANTIC_ZOOM_SIZE + (rows - 1) * SEMANTIC_ZOOM_GAP;
 
+    // Centrar perfectamente el grid
     const startX = containerRect.left + (containerRect.width - gridWidth) / 2;
     const startY = containerRect.top + (containerRect.height - gridHeight) / 2;
 
     const positions = [];
 
+    // Generar posiciones en orden correcto: izquierda a derecha, arriba a abajo
     for (let i = 0; i < count; i += 1) {
       const col = i % columns;
       const row = Math.floor(i / columns);
@@ -5064,6 +5077,9 @@ window.addEventListener('DOMContentLoaded', () => {
     semanticZoomAnimating = true;
     semanticZoomScrollTop = listsContainer ? listsContainer.scrollTop : 0;
 
+    // CRÍTICO: Guardar el mapeo correcto de header → posición
+    const headerPositions = new Map();
+
     headers.forEach((header, index) => {
       const rect = header.getBoundingClientRect();
       const target = layout[index];
@@ -5071,30 +5087,51 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const translateX =
-        target.x + SEMANTIC_ZOOM_SIZE / 2 - (rect.left + rect.width / 2);
-      const translateY =
-        target.y + SEMANTIC_ZOOM_SIZE / 2 - (rect.top + rect.height / 2);
+      // Calcular transformación desde posición actual → posición en grid
+      const currentCenterX = rect.left + rect.width / 2;
+      const currentCenterY = rect.top + rect.height / 2;
+      const targetCenterX = target.x + SEMANTIC_ZOOM_SIZE / 2;
+      const targetCenterY = target.y + SEMANTIC_ZOOM_SIZE / 2;
+
+      const translateX = targetCenterX - currentCenterX;
+      const translateY = targetCenterY - currentCenterY;
+
+      // Calcular escalas para que el header actual se convierta en un botón del tamaño correcto
       const scaleX = rect.width > 0 ? SEMANTIC_ZOOM_SIZE / rect.width : 1;
       const scaleY = rect.height > 0 ? SEMANTIC_ZOOM_SIZE / rect.height : 1;
 
-      const averageScale = Math.sqrt(scaleX * scaleY);
-      const labelScaleX = scaleX !== 0 ? averageScale / scaleX : 1;
-      const labelScaleY = scaleY !== 0 ? averageScale / scaleY : 1;
+      // Escala uniforme para mantener proporciones del texto
+      const uniformScale = Math.min(scaleX, scaleY);
 
+      // Compensación para que el texto se vea bien dentro del botón escalado
+      const labelScaleX = scaleX !== 0 ? uniformScale / scaleX : 1;
+      const labelScaleY = scaleY !== 0 ? uniformScale / scaleY : 1;
+
+      // Aplicar las variables CSS al header correcto
       header.style.setProperty('--semantic-translate-x', `${translateX}px`);
       header.style.setProperty('--semantic-translate-y', `${translateY}px`);
-      header.style.setProperty('--semantic-scale-x', scaleX.toFixed(4));
-      header.style.setProperty('--semantic-scale-y', scaleY.toFixed(4));
-      header.style.setProperty(
-        '--semantic-label-scale-x',
-        labelScaleX.toFixed(4)
-      );
-      header.style.setProperty(
-        '--semantic-label-scale-y',
-        labelScaleY.toFixed(4)
-      );
+      header.style.setProperty('--semantic-scale-x', scaleX.toString());
+      header.style.setProperty('--semantic-scale-y', scaleY.toString());
+      header.style.setProperty('--semantic-label-scale-x', labelScaleX.toString());
+      header.style.setProperty('--semantic-label-scale-y', labelScaleY.toString());
+
+      // Guardar el mapeo para debugging
+      headerPositions.set(header, {
+        letter: header.dataset.letter,
+        index,
+        target,
+        transform: { translateX, translateY, scaleX, scaleY }
+      });
     });
+
+    // DEBUG: Verificar mapeo correcto
+    console.log('=== Semantic Zoom Debug ===');
+    headers.forEach((header, i) => {
+      const letter = header.dataset.letter || '?';
+      const pos = layout[i];
+      console.log(`[${i}] Letra: ${letter} → Posición: (${Math.round(pos.x)}, ${Math.round(pos.y)})`);
+    });
+    console.log('===========================');
 
     if (semanticZoomTimer) {
       clearTimeout(semanticZoomTimer);
