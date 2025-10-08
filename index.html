@@ -1596,6 +1596,15 @@
     color: rgba(255, 255, 255, 0.8);
   }
 
+  .app-icon-wrapper.is-loading {
+    background: transparent;
+  }
+
+  .app-icon-wrapper.is-loading .skeleton-block {
+    width: 32px;
+    height: 32px;
+  }
+
   .app-item.is-skeleton {
     pointer-events: none;
   }
@@ -3313,6 +3322,18 @@ window.addEventListener('DOMContentLoaded', () => {
     } else if (stage === 'already-installed' || stage === 'installation-succeeded' || stage === 'waiting-app') {
       hideExtractionPrompt();
     }
+
+    if (stage === 'apps-json-ready') {
+      if (!appsHydrated) {
+        hydrateExtractedApps({ iconsPending: true }).catch((error) => {
+          console.error('No se pudo hidratar la lista de aplicaciones:', error);
+        });
+      } else if (!iconsPending) {
+        iconsPending = true;
+        renderLists(allPackages);
+        status.textContent = 'Cargando iconos...';
+      }
+    }
   }
 
   function escapeHtml(value) {
@@ -4117,6 +4138,8 @@ window.addEventListener('DOMContentLoaded', () => {
   const SKELETON_FREQUENT_COUNT = 3;
   const SKELETON_ALL_COUNT = 8;
   let skeletonVisible = false;
+  let iconsPending = false;
+  let appsHydrated = false;
   let lastConnectedDeviceId = '';
   let ascending = true;
   let frequentCollapsed = false;
@@ -5292,6 +5315,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function showSkeletonLoading() {
     skeletonVisible = true;
+    document.body.classList.add('is-loading-apps');
     if (frequentList) {
       frequentList.innerHTML = '';
       for (let i = 0; i < SKELETON_FREQUENT_COUNT; i += 1) {
@@ -5313,14 +5337,16 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function clearSkeletonLoading() {
-    if (!skeletonVisible) return;
-    skeletonVisible = false;
-    if (frequentList) {
-      frequentList.innerHTML = '';
-    }
-    if (allList) {
-      resetLetterSections();
-      allList.innerHTML = '';
+    document.body.classList.remove('is-loading-apps');
+    if (skeletonVisible) {
+      skeletonVisible = false;
+      if (frequentList) {
+        frequentList.innerHTML = '';
+      }
+      if (allList) {
+        resetLetterSections();
+        allList.innerHTML = '';
+      }
     }
     updateFrequentSectionDisplay();
   }
@@ -5356,6 +5382,11 @@ window.addEventListener('DOMContentLoaded', () => {
       iconImage.alt = '';
       iconImage.src = app.icon;
       iconWrapper.appendChild(iconImage);
+    } else if (iconsPending) {
+      iconWrapper.classList.add('is-loading');
+      const loadingBlock = document.createElement('div');
+      loadingBlock.className = 'skeleton-block skeleton-icon';
+      iconWrapper.appendChild(loadingBlock);
     } else {
       iconWrapper.classList.add('is-placeholder');
       const placeholder = document.createElement('span');
@@ -5676,6 +5707,53 @@ window.addEventListener('DOMContentLoaded', () => {
     status.textContent = `Abriendo ${finalAppName || packageName}...`;
   }
 
+  async function hydrateExtractedApps({ iconsPending: nextIconsPending, force = false } = {}) {
+    const shouldReload = force || !appsHydrated;
+    let extractedApps = allPackages;
+
+    if (
+      shouldReload &&
+      typeof launcher !== 'undefined' &&
+      typeof launcher.loadExtractedApps === 'function'
+    ) {
+      try {
+        const apps = await launcher.loadExtractedApps();
+        if (Array.isArray(apps)) {
+          extractedApps = apps
+            .map((app) => normalizeExtractedApp(app))
+            .filter(Boolean);
+        } else {
+          extractedApps = [];
+        }
+      } catch (error) {
+        extractedApps = [];
+        const message = getErrorMessage(error) || 'No se pudo cargar la lista de aplicaciones extraídas.';
+        showStatusAndAlert(message);
+      }
+    }
+
+    if (shouldReload) {
+      allPackages = extractedApps;
+      appsHydrated = true;
+    }
+
+    if (typeof nextIconsPending === 'boolean') {
+      iconsPending = nextIconsPending;
+    }
+
+    clearSkeletonLoading();
+    renderLists(allPackages);
+
+    if (iconsPending) {
+      status.textContent = 'Cargando iconos...';
+    }
+
+    return {
+      count: Array.isArray(allPackages) ? allPackages.length : 0,
+      apps: allPackages
+    };
+  }
+
   async function fetchAndRenderPackages(deviceId) {
     const normalizedDeviceId = typeof deviceId === 'string' ? deviceId.trim() : '';
     const isSameDevice = Boolean(normalizedDeviceId) && normalizedDeviceId === lastConnectedDeviceId;
@@ -5696,6 +5774,8 @@ window.addEventListener('DOMContentLoaded', () => {
       const summary = existingCount > 0
         ? `Se encontraron ${existingCount} aplicaciones.`
         : 'Extracción completada. No se encontraron aplicaciones.';
+      iconsPending = false;
+      appsHydrated = true;
       if (normalizedDeviceId) {
         lastConnectedDeviceId = normalizedDeviceId;
       }
@@ -5703,42 +5783,30 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     showSkeletonLoading();
+    iconsPending = false;
+    appsHydrated = false;
 
     try {
       await launcher.runIconExtractionFlow(deviceId);
     } catch (error) {
       clearSkeletonLoading();
+      iconsPending = false;
+      appsHydrated = false;
       throw error;
     }
 
-    let extractedApps = [];
-    if (typeof launcher.loadExtractedApps === 'function') {
-      try {
-        const apps = await launcher.loadExtractedApps();
-        if (Array.isArray(apps)) {
-          extractedApps = apps
-            .map((app) => normalizeExtractedApp(app))
-            .filter(Boolean);
-        }
-      } catch (error) {
-        const message = getErrorMessage(error) || 'No se pudo cargar la lista de aplicaciones extraídas.';
-        showStatusAndAlert(message);
-      }
-    }
+    const hydrationResult = await hydrateExtractedApps({ iconsPending: false, force: true });
+    const finalCount = hydrationResult?.count ?? allPackages.length;
 
-    allPackages = extractedApps;
-    clearSkeletonLoading();
-    renderLists(allPackages);
-
-    const summary = extractedApps.length > 0
-      ? `Se encontraron ${extractedApps.length} aplicaciones.`
+    const summary = finalCount > 0
+      ? `Se encontraron ${finalCount} aplicaciones.`
       : 'Extracción completada. No se encontraron aplicaciones.';
 
     status.textContent = summary;
     if (normalizedDeviceId) {
       lastConnectedDeviceId = normalizedDeviceId;
     }
-    return { summary, count: extractedApps.length };
+    return { summary, count: finalCount };
   }
 
   async function activateDevice(deviceId, options = {}) {

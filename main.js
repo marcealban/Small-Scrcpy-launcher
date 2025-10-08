@@ -1077,6 +1077,11 @@ async function runIconExtractionFlow(deviceId) {
     await pullAppsJson(remoteBase, localAppsPath, deviceId);
 
     sendIconExtractionProgress({
+      stage: 'apps-json-ready',
+      message: 'Lista de aplicaciones disponible. Cargando nombres...'
+    });
+
+    sendIconExtractionProgress({
       stage: 'waiting-finish-flag',
       message: 'Esperando finalización de la extracción...'
     });
