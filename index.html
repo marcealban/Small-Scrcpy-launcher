@@ -2954,6 +2954,11 @@ window.addEventListener('DOMContentLoaded', () => {
 
   if (listsContainer) {
     listsContainer.addEventListener('click', async (event) => {
+      if (semanticZoomActive || semanticZoomAnimating) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event.button !== 0) {
         return;
       }
