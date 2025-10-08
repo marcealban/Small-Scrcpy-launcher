@@ -5201,12 +5201,15 @@ window.addEventListener('DOMContentLoaded', () => {
       semanticZoomTimer = null;
     }
 
-    const headers = letterSectionsInitialized
+    const allHeaders = letterSectionsInitialized
       ? Array.from(allList.querySelectorAll('.letter-header'))
+      : [];
+    const animatedHeaders = semanticZoomInitialPositions.size > 0
+      ? Array.from(semanticZoomInitialPositions.keys())
       : [];
 
     const clearStyles = () => {
-      headers.forEach((header) => {
+      allHeaders.forEach((header) => {
         header.style.removeProperty('position');
         header.style.removeProperty('left');
         header.style.removeProperty('top');
@@ -5240,6 +5243,11 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    if (animatedHeaders.length === 0) {
+      finalize();
+      return;
+    }
+
     semanticZoomAnimating = true;
 
     const containerRect = listsContainer
@@ -5248,7 +5256,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const currentScrollTop = listsContainer ? listsContainer.scrollTop : 0;
 
     const startPositions = new Map();
-    headers.forEach((header) => {
+    animatedHeaders.forEach((header) => {
       const rect = header.getBoundingClientRect();
       startPositions.set(header, {
         left: rect.left - containerRect.left,
@@ -5263,7 +5271,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     requestAnimationFrame(() => {
-      headers.forEach((header) => {
+      animatedHeaders.forEach((header) => {
         const start = startPositions.get(header);
         if (!start) {
           return;
@@ -5274,9 +5282,9 @@ window.addEventListener('DOMContentLoaded', () => {
         header.style.top = `${start.top}px`;
       });
 
-      void headers[0]?.offsetWidth;
+      void animatedHeaders[0]?.offsetWidth;
 
-      headers.forEach((header) => {
+      animatedHeaders.forEach((header) => {
         const target = semanticZoomInitialPositions.get(header);
         if (!target) {
           return;
