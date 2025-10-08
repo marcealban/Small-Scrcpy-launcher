@@ -3010,6 +3010,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let semanticZoomAnimating = false;
   let semanticZoomScrollTop = 0;
   let semanticZoomTimer = null;
+  let semanticZoomInitialPositions = new Map();
 
   if (semanticZoomOverlay) {
     semanticZoomOverlay.addEventListener('click', () => {
@@ -5146,12 +5147,15 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     document.body.classList.add('semantic-zoom-active');
 
+    semanticZoomInitialPositions = new Map();
+
     headers.forEach((header, index) => {
       const initial = initialPositions[index];
       if (!initial) {
         return;
       }
 
+      semanticZoomInitialPositions.set(header, initial);
       header.style.position = 'absolute';
       header.style.transition = 'none';
       header.style.left = `${initial.left}px`;
@@ -5201,6 +5205,7 @@ window.addEventListener('DOMContentLoaded', () => {
         header.style.removeProperty('left');
         header.style.removeProperty('top');
       });
+      semanticZoomInitialPositions.clear();
     };
 
     const finalize = () => {
@@ -5225,9 +5230,52 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     semanticZoomAnimating = true;
+
+    const containerRect = listsContainer
+      ? listsContainer.getBoundingClientRect()
+      : { top: 0, left: 0 };
+    const currentScrollTop = listsContainer ? listsContainer.scrollTop : 0;
+
+    const startPositions = new Map();
+    headers.forEach((header) => {
+      const rect = header.getBoundingClientRect();
+      startPositions.set(header, {
+        left: rect.left - containerRect.left,
+        top: rect.top - containerRect.top + currentScrollTop
+      });
+    });
+
     document.body.classList.remove('semantic-zoom-active');
 
-    window.setTimeout(finalize, SEMANTIC_ZOOM_DURATION);
+    requestAnimationFrame(() => {
+      headers.forEach((header) => {
+        const start = startPositions.get(header);
+        if (!start) {
+          return;
+        }
+
+        header.style.transition = 'none';
+        header.style.left = `${start.left}px`;
+        header.style.top = `${start.top}px`;
+      });
+
+      void headers[0]?.offsetWidth;
+
+      headers.forEach((header) => {
+        const target = semanticZoomInitialPositions.get(header);
+        if (!target) {
+          return;
+        }
+
+        header.style.transition = '';
+        header.style.left = `${target.left}px`;
+        header.style.top = `${target.top}px`;
+      });
+
+      semanticZoomTimer = window.setTimeout(() => {
+        finalize();
+      }, SEMANTIC_ZOOM_DURATION);
+    });
   }
 
   function scrollToLetter(letter) {
