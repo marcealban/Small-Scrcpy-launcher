@@ -20,7 +20,7 @@
     --window-border-color: var(--accent-border-color);
     --window-border-hover-color: var(--accent-border-hover-color);
     --focus-outline-color: var(--accent-color);
-    --semantic-zoom-overlay-bg: rgba(0, 0, 0, 0.75);
+    --semantic-zoom-overlay-bg: transparent;
   }
 
   html, body {
@@ -476,7 +476,7 @@
     color: #1a1a1a;
     color-scheme: light;
     --accent-soft-foreground: var(--accent-color);
-    --semantic-zoom-overlay-bg: rgba(255, 255, 255, 0.7);
+    --semantic-zoom-overlay-bg: transparent;
   }
 
   body[data-theme='light'] #window {
@@ -1501,8 +1501,7 @@
     right: 0;
     bottom: 0;
     border-radius: inherit;
-    background: var(--semantic-zoom-overlay-bg);
-    backdrop-filter: blur(4px);
+    background: transparent;
     opacity: 0;
     pointer-events: none;
     transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
