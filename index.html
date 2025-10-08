@@ -20,8 +20,8 @@
     --window-border-color: var(--accent-border-color);
     --window-border-hover-color: var(--accent-border-hover-color);
     --focus-outline-color: var(--accent-color);
-    --semantic-zoom-target-size: 60px;
-    --semantic-zoom-font-size: 22px;
+    --semantic-zoom-target-size: 42px;
+    --semantic-zoom-font-size: 18px;
   }
 
   html, body {
@@ -1422,11 +1422,11 @@
     justify-content: center;
     align-items: center;
     font-size: var(--semantic-zoom-font-size);
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     color: rgba(255, 255, 255, 0.95);
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 16px;
-    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4);
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     transform: translate(
         var(--semantic-translate-x),
         var(--semantic-translate-y)
@@ -1436,14 +1436,17 @@
         calc(var(--semantic-scale-y) * var(--semantic-hover-scale))
       );
     z-index: 6;
+    transition: transform 400ms cubic-bezier(0.22, 0.61, 0.36, 1),
+      background 200ms ease,
+      box-shadow 200ms ease;
   }
 
   body.semantic-zoom-active .letter-header:hover,
   body.semantic-zoom-active .letter-header:focus-visible {
-    --semantic-hover-scale: 1.1;
-    color: #0078d4;
-    background: rgba(0, 120, 212, 0.2);
-    box-shadow: 0 20px 40px rgba(0, 120, 212, 0.45);
+    --semantic-hover-scale: 1.08;
+    color: #fff;
+    background: rgba(0, 120, 212, 0.85);
+    box-shadow: 0 6px 20px rgba(0, 120, 212, 0.4);
   }
 
   body.semantic-zoom-active .letter-header-icon {
@@ -1471,7 +1474,8 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(4px);
     opacity: 0;
     pointer-events: none;
     transition: opacity 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -2965,12 +2969,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const LETTER_ORDER = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)).concat('#');
   const SEMANTIC_ZOOM_DURATION = 400;
-  const SEMANTIC_ZOOM_COLUMNS = 5;
-  const SEMANTIC_ZOOM_SIZE = 60;
-  const SEMANTIC_ZOOM_GAP = 12;
+  const SEMANTIC_ZOOM_COLUMNS = 6;
+  const SEMANTIC_ZOOM_SIZE = 42;
+  const SEMANTIC_ZOOM_GAP = 8;
 
   if (document?.documentElement?.style) {
-    const zoomFontSize = Math.round(SEMANTIC_ZOOM_SIZE * 0.36);
+    const zoomFontSize = Math.round(SEMANTIC_ZOOM_SIZE * 0.43);
     document.documentElement.style.setProperty('--semantic-zoom-target-size', `${SEMANTIC_ZOOM_SIZE}px`);
     document.documentElement.style.setProperty('--semantic-zoom-font-size', `${zoomFontSize}px`);
   }
@@ -5018,24 +5022,25 @@ window.addEventListener('DOMContentLoaded', () => {
     const containerRect = listsContainer.getBoundingClientRect();
     const columns = Math.min(SEMANTIC_ZOOM_COLUMNS, count);
     const rows = Math.ceil(count / columns);
-    const totalHeight = rows * SEMANTIC_ZOOM_SIZE + (rows - 1) * SEMANTIC_ZOOM_GAP;
-    const startY = containerRect.top + Math.max((containerRect.height - totalHeight) / 2, 0);
+
+    const gridWidth =
+      columns * SEMANTIC_ZOOM_SIZE + (columns - 1) * SEMANTIC_ZOOM_GAP;
+    const gridHeight =
+      rows * SEMANTIC_ZOOM_SIZE + (rows - 1) * SEMANTIC_ZOOM_GAP;
+
+    const startX = containerRect.left + (containerRect.width - gridWidth) / 2;
+    const startY = containerRect.top + (containerRect.height - gridHeight) / 2;
 
     const positions = [];
-    let index = 0;
-    for (let row = 0; row < rows; row += 1) {
-      const remaining = count - row * columns;
-      const itemsInRow = row === rows - 1 ? Math.min(remaining, columns) : columns;
-      const rowWidth = itemsInRow * SEMANTIC_ZOOM_SIZE + (itemsInRow - 1) * SEMANTIC_ZOOM_GAP;
-      const startX = containerRect.left + Math.max((containerRect.width - rowWidth) / 2, 0);
 
-      for (let col = 0; col < itemsInRow; col += 1) {
-        positions[index] = {
-          x: startX + col * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP),
-          y: startY + row * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP)
-        };
-        index += 1;
-      }
+    for (let i = 0; i < count; i += 1) {
+      const col = i % columns;
+      const row = Math.floor(i / columns);
+
+      positions[i] = {
+        x: startX + col * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP),
+        y: startY + row * (SEMANTIC_ZOOM_SIZE + SEMANTIC_ZOOM_GAP)
+      };
     }
 
     return positions;
@@ -5066,20 +5071,29 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const translateX = target.x + SEMANTIC_ZOOM_SIZE / 2 - (rect.left + rect.width / 2);
-      const translateY = target.y + SEMANTIC_ZOOM_SIZE / 2 - (rect.top + rect.height / 2);
+      const translateX =
+        target.x + SEMANTIC_ZOOM_SIZE / 2 - (rect.left + rect.width / 2);
+      const translateY =
+        target.y + SEMANTIC_ZOOM_SIZE / 2 - (rect.top + rect.height / 2);
       const scaleX = rect.width > 0 ? SEMANTIC_ZOOM_SIZE / rect.width : 1;
       const scaleY = rect.height > 0 ? SEMANTIC_ZOOM_SIZE / rect.height : 1;
-      const averageScale = scaleX > 0 && scaleY > 0 ? Math.sqrt(scaleX * scaleY) : 1;
+
+      const averageScale = Math.sqrt(scaleX * scaleY);
       const labelScaleX = scaleX !== 0 ? averageScale / scaleX : 1;
       const labelScaleY = scaleY !== 0 ? averageScale / scaleY : 1;
 
       header.style.setProperty('--semantic-translate-x', `${translateX}px`);
       header.style.setProperty('--semantic-translate-y', `${translateY}px`);
-      header.style.setProperty('--semantic-scale-x', scaleX.toString());
-      header.style.setProperty('--semantic-scale-y', scaleY.toString());
-      header.style.setProperty('--semantic-label-scale-x', labelScaleX.toString());
-      header.style.setProperty('--semantic-label-scale-y', labelScaleY.toString());
+      header.style.setProperty('--semantic-scale-x', scaleX.toFixed(4));
+      header.style.setProperty('--semantic-scale-y', scaleY.toFixed(4));
+      header.style.setProperty(
+        '--semantic-label-scale-x',
+        labelScaleX.toFixed(4)
+      );
+      header.style.setProperty(
+        '--semantic-label-scale-y',
+        labelScaleY.toFixed(4)
+      );
     });
 
     if (semanticZoomTimer) {
