@@ -5209,15 +5209,13 @@ window.addEventListener('DOMContentLoaded', () => {
       semanticZoomTimer = null;
     }
 
-    const allHeaders = letterSectionsInitialized
+    const headersToAnimate = Array.from(semanticZoomInitialPositions.keys());
+    const allHeadersForCleanup = letterSectionsInitialized
       ? Array.from(allList.querySelectorAll('.letter-header'))
-      : [];
-    const animatedHeaders = semanticZoomInitialPositions.size > 0
-      ? Array.from(semanticZoomInitialPositions.keys())
       : [];
 
     const clearStyles = () => {
-      allHeaders.forEach((header) => {
+      allHeadersForCleanup.forEach((header) => {
         header.style.removeProperty('position');
         header.style.removeProperty('left');
         header.style.removeProperty('top');
@@ -5251,7 +5249,7 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (animatedHeaders.length === 0) {
+    if (semanticZoomInitialPositions.size === 0) {
       finalize();
       return;
     }
@@ -5264,7 +5262,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const currentScrollTop = listsContainer ? listsContainer.scrollTop : 0;
 
     const startPositions = new Map();
-    animatedHeaders.forEach((header) => {
+    headersToAnimate.forEach((header) => {
       const rect = header.getBoundingClientRect();
       startPositions.set(header, {
         left: rect.left - containerRect.left,
@@ -5279,7 +5277,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     requestAnimationFrame(() => {
-      animatedHeaders.forEach((header) => {
+      headersToAnimate.forEach((header) => {
         const start = startPositions.get(header);
         if (!start) {
           return;
@@ -5290,9 +5288,9 @@ window.addEventListener('DOMContentLoaded', () => {
         header.style.top = `${start.top}px`;
       });
 
-      void animatedHeaders[0]?.offsetWidth;
+      void headersToAnimate[0]?.offsetWidth;
 
-      animatedHeaders.forEach((header) => {
+      headersToAnimate.forEach((header) => {
         const target = semanticZoomInitialPositions.get(header);
         if (!target) {
           return;
