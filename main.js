@@ -11,6 +11,7 @@ const {
   systemPreferences
 } = require('electron');
 const path = require('path');
+const os = require('os');
 const { exec, spawn } = require('child_process');
 const windowTracker = require('./windowTracker');
 const fs = require('fs');
@@ -69,12 +70,21 @@ const DEFAULT_GLOBAL_SETTINGS = {
   turnScreenOffOnApps: false,
   turnScreenOffOnMirror: false,
   preventDeviceSleep: true,
-  autoStartAudio: true
+  autoStartAudio: true,
+  startWithWindows: false
 };
 
 const fsp = fs.promises;
 const resourcesDir = path.join(__dirname, 'Resources');
 const ICON_PATH = path.join(resourcesDir, 'icon.png');
+const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_FILE);
+const executablePath = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+
+const STARTUP_DIR = process.platform === 'win32'
+  ? path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')
+  : null;
+
+const STARTUP_LNK = STARTUP_DIR ? path.join(STARTUP_DIR, 'Scrcpy Launcher (Inicio automático).lnk') : null;
 const ICON_EXTRACTOR_FILENAME = 'IconExtractor.apk';
 const ICON_EXTRACTOR_RESOURCE_PATH = path.join(resourcesDir, ICON_EXTRACTOR_FILENAME);
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
@@ -85,6 +95,156 @@ const SCRCPY_USER_AGENT = 'SmallScrcpyLauncher/1.0';
 const SCRCPY_MAX_REDIRECTS = 5;
 const DOWNLOAD_CONTEXT_INITIAL = 'initial';
 const DOWNLOAD_CONTEXT_UPDATE = 'update';
+
+function getPortableBridgePaths() {
+  const dir = path.join(process.env.LOCALAPPDATA || os.homedir(), 'SmallScrcpyLauncher', 'StartupBridge');
+  const vbs = path.join(dir, 'launch.vbs');
+  return { dir, vbs };
+}
+
+function startupEnvAvailable() {
+  if (process.platform !== 'win32') return false;
+  if (!process.env.APPDATA || !process.env.LOCALAPPDATA) {
+    console.warn('Startup feature unavailable: missing APPDATA/LOCALAPPDATA');
+    return false;
+  }
+  return Boolean(STARTUP_DIR && STARTUP_LNK);
+}
+
+function devLog(...args) {
+  if (process.env.NODE_ENV === 'development') {
+    console.log('[startup]', ...args);
+  }
+}
+
+async function runPSScript(script) {
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return run(
+    `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encoded}`,
+    { cwd: base, windowsHide: true }
+  );
+}
+
+function psEscape(str = '') {
+  return String(str).replace(/'/g, "''");
+}
+
+async function createShortcut({ lnkPath, targetPath, args = '', iconPath, workingDir }) {
+  const ps = `
+$W = New-Object -ComObject WScript.Shell
+$S = $W.CreateShortcut('${psEscape(lnkPath)}')
+$S.TargetPath = '${psEscape(targetPath)}'
+$S.Arguments = '${psEscape(args)}'
+$S.WorkingDirectory = '${psEscape(workingDir)}'
+$S.IconLocation = '${psEscape(iconPath)}'
+$S.Description = 'Scrcpy Launcher al iniciar sesión'
+$S.Save()
+  `.trim();
+  await runPSScript(ps);
+}
+
+async function removeShortcut(lnkPath) {
+  try {
+    await fsp.unlink(lnkPath);
+  } catch {}
+}
+
+function buildVbsContent(targetExe, args = '') {
+  const t = String(targetExe).replace(/"/g, '""');
+  const a = String(args).replace(/"/g, '""');
+  return [
+    'On Error Resume Next',
+    'Dim fso : Set fso = CreateObject("Scripting.FileSystemObject")',
+    'If Err.Number <> 0 Then WScript.Quit',
+    `target = "${t}"`,
+    'If fso.FileExists(target) Then',
+    '  Dim sh : Set sh = CreateObject("WScript.Shell")',
+    `  sh.Run """" & target & """" & " ${a}", 0, False`,
+    'End If'
+  ].join('\r\n');
+}
+
+async function ensureStartupEnabled(enabled) {
+  if (!startupEnvAvailable()) {
+    devLog('Startup environment not available');
+    return false;
+  }
+
+  const iconPath = ICON_PATH;
+  const workingDir = base;
+
+  if (!enabled) {
+    await removeShortcut(STARTUP_LNK);
+    if (isPortable) {
+      const { dir, vbs } = getPortableBridgePaths();
+      try { await fsp.unlink(vbs); } catch {}
+      if (fsp.rm) {
+        try { await fsp.rm(dir, { recursive: true, force: true }); } catch {}
+      } else {
+        try { await fsp.rmdir(dir, { recursive: true }); } catch {}
+      }
+    }
+    devLog('Disabled startup');
+    return false;
+  }
+
+  if (isPortable) {
+    const { dir, vbs } = getPortableBridgePaths();
+    await fsp.mkdir(dir, { recursive: true });
+    await fsp.writeFile(vbs, buildVbsContent(executablePath, ''), 'utf8');
+    await createShortcut({
+      lnkPath: STARTUP_LNK,
+      targetPath: vbs,
+      args: '',
+      iconPath,
+      workingDir
+    });
+    devLog('Enabled startup (portable via VBS bridge)', { vbs, exe: executablePath });
+    return true;
+  }
+
+  await createShortcut({
+    lnkPath: STARTUP_LNK,
+    targetPath: process.execPath,
+    args: '',
+    iconPath,
+    workingDir
+  });
+  devLog('Enabled startup (installed)', { exe: process.execPath });
+  return true;
+}
+
+async function isStartupEnabled() {
+  if (!startupEnvAvailable()) {
+    return false;
+  }
+  try {
+    await fsp.access(STARTUP_LNK, fs.constants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function syncStartupIfNeeded() {
+  if (!isPortable) return;
+  if (!startupEnvAvailable()) return;
+  if (!(await isStartupEnabled())) return;
+
+  const { vbs } = getPortableBridgePaths();
+  try {
+    const vbsContent = await fsp.readFile(vbs, 'utf8');
+    const match = vbsContent.match(/target\s*=\s*"([^"]+)"/i);
+    const currentExe = process.env.PORTABLE_EXECUTABLE_FILE;
+    if (match && match[1] && currentExe && match[1] !== currentExe) {
+      devLog('Portable path changed; resyncing VBS bridge', { from: match[1], to: currentExe });
+      await ensureStartupEnabled(true);
+    }
+  } catch (error) {
+    devLog('syncStartupIfNeeded read error; attempting recreate', error?.message);
+    await ensureStartupEnabled(true);
+  }
+}
 
 let latestReleaseCache = null;
 let ongoingScrcpyDownload = null;
@@ -1790,6 +1950,9 @@ function sanitizeGlobalSettings(settings = {}) {
   if (typeof settings.autoStartAudio === 'boolean') {
     sanitized.autoStartAudio = settings.autoStartAudio;
   }
+  if (typeof settings.startWithWindows === 'boolean') {
+    sanitized.startWithWindows = settings.startWithWindows;
+  }
   const mirrorBitRate = sanitizeBitRate(settings.mirrorBitRate);
   if (mirrorBitRate !== undefined) {
     sanitized.mirrorBitRate = mirrorBitRate;
@@ -2407,6 +2570,22 @@ app.whenReady().then(async () => {
     console.error('Error preparando IconExtractor.apk:', error);
   }
   PREF_PATH = path.join(app.getPath('userData'), 'preferences.json');
+  let startupApplied = false;
+  try {
+    const settings = getGlobalSettings(true);
+    if (settings && typeof settings.startWithWindows === 'boolean') {
+      startupApplied = await ensureStartupEnabled(settings.startWithWindows);
+      if (startupApplied) {
+        try {
+          await syncStartupIfNeeded();
+        } catch (syncError) {
+          console.error('No se pudo sincronizar el inicio automático portable:', syncError);
+        }
+      }
+    }
+  } catch (error) {
+    console.error('No se pudo preparar la opción de inicio automático:', error);
+  }
   createWindow();
   createFloatingButtonWindow();
   broadcastThemeUpdate();
@@ -2674,6 +2853,35 @@ ipcMain.handle('icon-extraction-continue', async () => {
 ipcMain.handle('load-extracted-apps', async () => {
   const apps = await readExtractedAppsFromDisk();
   return apps;
+});
+
+ipcMain.handle('startup:get', async () => {
+  if (!startupEnvAvailable()) {
+    return { enabled: false, error: 'Función no disponible en este entorno.' };
+  }
+  try {
+    const enabled = await isStartupEnabled();
+    return { enabled, error: null };
+  } catch (error) {
+    console.error('[startup:get] error', error);
+    return { enabled: false, error: error.message };
+  }
+});
+
+ipcMain.handle('startup:set', async (_event, enabled) => {
+  if (!startupEnvAvailable()) {
+    return { enabled: false, error: 'Función no disponible en este entorno.' };
+  }
+  try {
+    const ok = await ensureStartupEnabled(Boolean(enabled));
+    if (ok && isPortable) {
+      await syncStartupIfNeeded();
+    }
+    return { enabled: ok, error: null };
+  } catch (error) {
+    console.error('[startup:set] error', error);
+    return { enabled: false, error: error.message };
+  }
 });
 
 function getCachedLabel(packageName) {

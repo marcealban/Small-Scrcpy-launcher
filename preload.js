@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('launcher', {
   openSettings: () => ipcRenderer.invoke('open-settings'),
   openShortcuts: () => ipcRenderer.invoke('open-shortcuts'),
   closeShortcuts: () => ipcRenderer.invoke('close-shortcuts'),
+  getStartupState: () => ipcRenderer.invoke('startup:get'),
+  setStartupState: (enabled) => ipcRenderer.invoke('startup:set', Boolean(enabled)),
   getGlobalSettings: () => ipcRenderer.invoke('get-global-settings'),
   updateGlobalSettings: (settings) => ipcRenderer.invoke('update-global-settings', settings),
   getAudioState: () => ipcRenderer.invoke('get-audio-state'),
