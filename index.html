@@ -10,6 +10,7 @@
     --auto-hide-enter-curve: cubic-bezier(0.12, 0.9, 0.32, 1);
     /* Start gently and speed up towards the end for the hide animation */
     --auto-hide-exit-curve: cubic-bezier(0.7, 0, 0.9, 0.35);
+    --auto-hide-activation-duration: 360ms;
     --accent-color: #0078d4;
     --accent-border-color: rgba(0, 120, 212, 0.55);
     --accent-border-hover-color: rgba(0, 120, 212, 0.75);
@@ -265,6 +266,28 @@
 
   body.auto-hide-enabled #window.auto-hide-exiting {
     --auto-hide-ease: var(--auto-hide-exit-curve);
+  }
+
+  body.auto-hide-activating {
+    padding: 0;
+    -webkit-app-region: no-drag;
+  }
+
+  body.auto-hide-activating #window {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: auto;
+    bottom: auto;
+    pointer-events: auto;
+    transform: translate3d(var(--auto-hide-activation-offset-x, 0), var(--auto-hide-activation-offset-y, 0), 0);
+    transition:
+      transform var(--auto-hide-activation-duration) var(--auto-hide-enter-curve),
+      border-color 0.3s ease;
+  }
+
+  body.auto-hide-activating #window.auto-hide-activation-moving {
+    transform: translate3d(0, 0, 0);
   }
   
   .top-btns {
@@ -4244,6 +4267,10 @@ window.addEventListener('DOMContentLoaded', () => {
   let autoHideVisible = false;
   let autoHideAnimationState = 'idle';
   let autoHideTransitionAttached = false;
+  const AUTO_HIDE_ACTIVATION_TRANSITION_MS = 360;
+  const AUTO_HIDE_ACTIVATION_TRANSITION_FALLBACK_MS = AUTO_HIDE_ACTIVATION_TRANSITION_MS + 150;
+  const AUTO_HIDE_ACTIVATION_VISIBLE_HOLD_MS = 200;
+  let autoHideActivationController = null;
   let lastReportedAutoHideVisibility = null;
   const isContextMenuVisible = () => contextMenu.style.display === 'flex';
   const eventTargetsContextMenu = (event) => {
@@ -4276,6 +4303,208 @@ window.addEventListener('DOMContentLoaded', () => {
   function forceReflow(element) {
     if (!element) return;
     void element.offsetWidth;
+  }
+
+  function cleanupAutoHideActivationStyles() {
+    if (windowElement) {
+      windowElement.classList.remove('auto-hide-activation-moving');
+      windowElement.style.removeProperty('width');
+      windowElement.style.removeProperty('height');
+      windowElement.style.removeProperty('--auto-hide-activation-offset-x');
+      windowElement.style.removeProperty('--auto-hide-activation-offset-y');
+    }
+    if (document.body) {
+      document.body.classList.remove('auto-hide-activating');
+    }
+  }
+
+  function cancelAutoHideActivation(options = {}) {
+    if (!autoHideActivationController) return;
+    autoHideActivationController.cancel(options);
+    autoHideActivationController = null;
+  }
+
+  function createAutoHideActivationController() {
+    let cancelled = false;
+    let transitionEndHandler = null;
+    let transitionFallbackTimer = null;
+    let transitionResolve = null;
+    let hideTimer = null;
+    let holdResolve = null;
+
+    const cleanupTransitionListener = () => {
+      if (transitionEndHandler && windowElement) {
+        windowElement.removeEventListener('transitionend', transitionEndHandler);
+        transitionEndHandler = null;
+      }
+      if (transitionFallbackTimer !== null) {
+        window.clearTimeout(transitionFallbackTimer);
+        transitionFallbackTimer = null;
+      }
+    };
+
+    const resolveTransition = () => {
+      if (typeof transitionResolve === 'function') {
+        const resolver = transitionResolve;
+        transitionResolve = null;
+        resolver();
+      }
+    };
+
+    const waitForActivationTransition = () =>
+      new Promise((resolve) => {
+        if (!windowElement) {
+          resolve();
+          return;
+        }
+
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          cleanupTransitionListener();
+          transitionResolve = null;
+          resolve();
+        };
+
+        transitionResolve = finish;
+        transitionEndHandler = (event) => {
+          if (cancelled) return;
+          if (!event || event.target !== windowElement) return;
+          if (event.propertyName !== 'transform') return;
+          finish();
+        };
+
+        windowElement.addEventListener('transitionend', transitionEndHandler);
+        transitionFallbackTimer = window.setTimeout(
+          finish,
+          AUTO_HIDE_ACTIVATION_TRANSITION_FALLBACK_MS
+        );
+      });
+
+    const cancel = (options = {}) => {
+      if (cancelled) return;
+      cancelled = true;
+      const notify = options.notify !== false;
+
+      if (hideTimer) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+
+      if (typeof holdResolve === 'function') {
+        holdResolve();
+        holdResolve = null;
+      }
+
+      resolveTransition();
+      cleanupTransitionListener();
+      cleanupAutoHideActivationStyles();
+
+      autoHideVisible = false;
+      autoHideAnimationState = 'idle';
+
+      if (notify) {
+        lastReportedAutoHideVisibility = null;
+        notifyAutoHideVisibility(false);
+      } else {
+        lastReportedAutoHideVisibility = null;
+      }
+    };
+
+    const run = async () => {
+      autoHideVisible = true;
+      autoHideAnimationState = 'idle';
+      notifyAutoHideVisibility(true);
+
+      if (!windowElement || !document.body) {
+        syncAutoHideMode({ suppressInitialNotify: true });
+        if (!cancelled) {
+          showAutoHideWindow();
+        }
+        if (cancelled) return;
+        await new Promise((resolve) => {
+          holdResolve = resolve;
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            if (!cancelled) {
+              hideAutoHideWindow();
+            }
+            if (typeof holdResolve === 'function') {
+              const resolver = holdResolve;
+              holdResolve = null;
+              resolver();
+            }
+          }, AUTO_HIDE_ACTIVATION_VISIBLE_HOLD_MS);
+        });
+        return;
+      }
+
+      syncAutoHideMode({ deferRendererTransition: true });
+
+      const rect = windowElement.getBoundingClientRect();
+      windowElement.style.width = `${rect.width}px`;
+      windowElement.style.height = `${rect.height}px`;
+      windowElement.style.setProperty('--auto-hide-activation-offset-x', `${rect.left}px`);
+      windowElement.style.setProperty('--auto-hide-activation-offset-y', `${rect.top}px`);
+
+      document.body.classList.add('auto-hide-activating');
+      forceReflow(windowElement);
+      windowElement.classList.add('auto-hide-activation-moving');
+
+      await waitForActivationTransition();
+      if (cancelled) return;
+
+      syncAutoHideMode({ suppressInitialNotify: true });
+      if (cancelled) return;
+
+      showAutoHideWindow();
+      if (cancelled) return;
+
+      cleanupAutoHideActivationStyles();
+
+      await new Promise((resolve) => {
+        holdResolve = resolve;
+        hideTimer = window.setTimeout(() => {
+          hideTimer = null;
+          if (!cancelled) {
+            hideAutoHideWindow();
+          }
+          if (typeof holdResolve === 'function') {
+            const resolver = holdResolve;
+            holdResolve = null;
+            resolver();
+          }
+        }, AUTO_HIDE_ACTIVATION_VISIBLE_HOLD_MS);
+      });
+    };
+
+    return { cancel, run };
+  }
+
+  function startAutoHideActivationSequence() {
+    cancelAutoHideActivation({ notify: false });
+    const controller = createAutoHideActivationController();
+    autoHideActivationController = controller;
+    Promise.resolve()
+      .then(() => controller.run())
+      .catch((error) => {
+        console.error('No se pudo completar la animación de activación del auto ocultamiento:', error);
+        controller.cancel({ notify: false });
+        if (autoHideEnabled) {
+          syncAutoHideMode({ suppressInitialNotify: true });
+          showAutoHideWindow();
+          window.setTimeout(() => {
+            if (!autoHideEnabled) return;
+            hideAutoHideWindow();
+          }, AUTO_HIDE_ACTIVATION_VISIBLE_HOLD_MS);
+        }
+      })
+      .finally(() => {
+        if (autoHideActivationController === controller) {
+          autoHideActivationController = null;
+        }
+      });
   }
 
   function attachAutoHideTransitionListener() {
@@ -4312,7 +4541,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function enterAutoHideMode(_options = {}) {
+  function enterAutoHideMode(options = {}) {
     if (!windowElement) return;
     windowElement.classList.remove('initial-visible');
     windowElement.classList.add('auto-hide-ready');
@@ -4320,7 +4549,9 @@ window.addEventListener('DOMContentLoaded', () => {
     autoHideVisible = false;
     autoHideAnimationState = 'idle';
     detachAutoHideTransitionListener();
-    notifyAutoHideVisibility(false);
+    if (!options || options.suppressNotify !== true) {
+      notifyAutoHideVisibility(false);
+    }
   }
 
   function exitAutoHideMode() {
@@ -4390,12 +4621,20 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function syncAutoHideMode(options = {}) {
     const initial = Boolean(options.initial);
-    if (document.body) {
+    const deferRendererTransition = Boolean(options.deferRendererTransition);
+    const suppressInitialNotify = Boolean(options.suppressInitialNotify);
+
+    if (!deferRendererTransition && document.body) {
       document.body.classList.toggle('auto-hide-enabled', autoHideEnabled);
+    } else if (deferRendererTransition && !autoHideEnabled && document.body) {
+      document.body.classList.remove('auto-hide-enabled');
     }
+
     if (autoHideEnabled) {
-      enterAutoHideMode({ immediate: initial });
-    } else {
+      if (!deferRendererTransition) {
+        enterAutoHideMode({ immediate: initial, suppressNotify: suppressInitialNotify });
+      }
+    } else if (!deferRendererTransition) {
       exitAutoHideMode();
       if (windowElement) {
         const revealWindow = () => {
@@ -4412,6 +4651,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
       }
     }
+
     if (typeof launcher !== 'undefined' && typeof launcher.setAutoHideEnabled === 'function') {
       launcher.setAutoHideEnabled(autoHideEnabled);
     }
@@ -4630,14 +4870,23 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function persistAutoHideSetting(enabled) {
-    autoHideEnabled = Boolean(enabled);
+    const nextValue = Boolean(enabled);
+    if (nextValue === autoHideEnabled) {
+      return;
+    }
+    autoHideEnabled = nextValue;
     try {
       localStorage.setItem(AUTO_HIDE_STORAGE_KEY, JSON.stringify(autoHideEnabled));
     } catch {
       /* noop */
     }
     applyAutoHideUI();
-    syncAutoHideMode();
+    if (autoHideEnabled) {
+      startAutoHideActivationSequence();
+    } else {
+      cancelAutoHideActivation();
+      syncAutoHideMode();
+    }
   }
 
   const LAST_WIFI_STORAGE_KEY = 'lastWifiAddress';
