@@ -17,6 +17,14 @@ contextBridge.exposeInMainWorld('launcher', {
   mirrorScreen: () => ipcRenderer.invoke('mirror-screen'),
   activateAudio: () => ipcRenderer.invoke('activate-audio'),
   setAutoHideEnabled: (enabled) => ipcRenderer.invoke('set-auto-hide-enabled', Boolean(enabled)),
+  startAutoHideActivationMove: (duration) => {
+    const parsed = Number(duration);
+    return ipcRenderer.invoke(
+      'auto-hide-start-activation-move',
+      Number.isFinite(parsed) ? parsed : null
+    );
+  },
+  cancelAutoHideActivationMove: () => ipcRenderer.invoke('auto-hide-cancel-activation-move'),
   reportAutoHideVisibility: (visible) => {
     ipcRenderer.send('auto-hide-visibility', Boolean(visible));
   },
