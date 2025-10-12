@@ -318,6 +318,15 @@
     background: #106ebe;
   }
 
+  #connectBtn.wifi-connected {
+    background: #c23b22;
+    border-color: #a12d1b;
+  }
+
+  #connectBtn.wifi-connected:hover {
+    background: #a12d1b;
+  }
+
   #audioBtn.active {
     background: rgba(0, 150, 90, 0.7);
     border-color: rgba(0, 200, 140, 0.8);
@@ -438,20 +447,9 @@
     -webkit-app-region: no-drag;
   }
 
-  .wifi-section button.wifi-connected {
-    background: #d13438;
-    border-color: #d13438;
-    color: #fff;
-  }
-
   .wifi-section button:hover {
     background: rgba(255, 255, 255, 0.2);
     border-color: rgba(255, 255, 255, 0.3);
-  }
-
-  .wifi-section button.wifi-connected:hover {
-    background: #b12428;
-    border-color: #a11f22;
   }
 
   .alert-banner {
@@ -556,6 +554,15 @@
     background: #005a9e;
   }
 
+  body[data-theme='light'] #connectBtn.wifi-connected {
+    background: #c23b22;
+    border-color: #a12d1b;
+  }
+
+  body[data-theme='light'] #connectBtn.wifi-connected:hover {
+    background: #a12d1b;
+  }
+
   body[data-theme='light'] #audioBtn.active {
     background: rgba(0, 150, 90, 0.15);
     border-color: rgba(0, 200, 140, 0.3);
@@ -591,17 +598,6 @@
   body[data-theme='light'] .wifi-section button:hover {
     background: rgba(0, 0, 0, 0.15);
     border-color: rgba(0, 0, 0, 0.3);
-  }
-
-  body[data-theme='light'] .wifi-section button.wifi-connected {
-    background: #d13438;
-    border-color: #d13438;
-    color: #fff;
-  }
-
-  body[data-theme='light'] .wifi-section button.wifi-connected:hover {
-    background: #b12428;
-    border-color: #a11f22;
   }
 
   body[data-theme='light'] .search-container {
@@ -2921,11 +2917,13 @@ window.addEventListener('DOMContentLoaded', () => {
   const scrcpyUpdateProgressClose = document.getElementById('scrcpyUpdateProgressClose');
   const externalLinkButtons = document.querySelectorAll('[data-open-external]');
 
-  const WIFI_CONNECTED_CLASS = 'wifi-connected';
-  const WIFI_BUTTON_CONNECT_TEXT =
-    (wifiBtn && typeof wifiBtn.textContent === 'string' && wifiBtn.textContent.trim()) ||
-    'Conectar por wifi';
-  const WIFI_BUTTON_DISCONNECT_TEXT = 'Desconectar';
+  const CONNECT_WIFI_CLASS = 'wifi-connected';
+  const CONNECT_BUTTON_CONNECT_TEXT =
+    (connectBtn && typeof connectBtn.textContent === 'string' && connectBtn.textContent.trim()) ||
+    'Conectar';
+  const CONNECT_BUTTON_DISCONNECT_TEXT = /conectar/i.test(CONNECT_BUTTON_CONNECT_TEXT)
+    ? CONNECT_BUTTON_CONNECT_TEXT.replace(/conectar/i, 'Desconectar')
+    : 'Desconectar';
   let wifiCommandTarget = '';
 
   function normalizeWifiTarget(target) {
@@ -2939,22 +2937,23 @@ window.addEventListener('DOMContentLoaded', () => {
     return trimmedPort ? `${trimmedIp}:${trimmedPort}` : trimmedIp;
   }
 
-  function updateWifiButtonState() {
-    if (!wifiBtn) return;
-    const isConnected = Boolean(normalizeWifiTarget(wifiCommandTarget));
-    wifiBtn.textContent = isConnected ? WIFI_BUTTON_DISCONNECT_TEXT : WIFI_BUTTON_CONNECT_TEXT;
-    wifiBtn.classList.toggle(WIFI_CONNECTED_CLASS, isConnected);
-    wifiBtn.setAttribute('aria-pressed', isConnected ? 'true' : 'false');
+  function updateConnectButtonState() {
+    if (!connectBtn) return;
+    const isWifiConnected = Boolean(normalizeWifiTarget(wifiCommandTarget));
+    const nextText = isWifiConnected ? CONNECT_BUTTON_DISCONNECT_TEXT : CONNECT_BUTTON_CONNECT_TEXT;
+    connectBtn.textContent = nextText;
+    connectBtn.classList.toggle(CONNECT_WIFI_CLASS, isWifiConnected);
+    connectBtn.setAttribute('aria-pressed', isWifiConnected ? 'true' : 'false');
   }
 
   function markWifiConnected(target) {
-    wifiCommandTarget = normalizeWifiTarget(target);
-    updateWifiButtonState();
+    wifiCommandTarget = normalizeWifiTarget(target) || '';
+    updateConnectButtonState();
   }
 
   function clearWifiConnectionState() {
     wifiCommandTarget = '';
-    updateWifiButtonState();
+    updateConnectButtonState();
   }
 
   clearWifiConnectionState();
@@ -6230,6 +6229,39 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   async function attemptConnect() {
+    const activeWifiTarget = normalizeWifiTarget(wifiCommandTarget);
+
+    if (activeWifiTarget) {
+      if (typeof launcher === 'undefined') {
+        status.textContent = `Desconectado de ${activeWifiTarget} (modo demo)`;
+        clearWifiConnectionState();
+        return;
+      }
+
+      hideInlineAlert();
+      hideDeviceModal();
+      status.textContent = `Desconectando ${activeWifiTarget}...`;
+      connectBtn.disabled = true;
+
+      try {
+        const disconnectOut = await launcher.disconnectDevice(activeWifiTarget);
+        const trimmedDisconnect = typeof disconnectOut === 'string' ? disconnectOut.trim() : '';
+        if (trimmedDisconnect) {
+          status.textContent = trimmedDisconnect;
+        } else {
+          status.textContent = `Desconectado de ${activeWifiTarget}`;
+        }
+        clearWifiConnectionState();
+      } catch (error) {
+        const message = getErrorMessage(error) || `No se pudo desconectar de ${activeWifiTarget}.`;
+        showStatusAndAlert(message);
+      } finally {
+        connectBtn.disabled = false;
+      }
+
+      return;
+    }
+
     status.textContent = 'Conectando...';
     hideDeviceModal();
 
@@ -6316,31 +6348,6 @@ window.addEventListener('DOMContentLoaded', () => {
   if (wifiBtn) {
     wifiBtn.addEventListener('click', async () => {
       if (typeof launcher === 'undefined') return;
-      const activeTarget = normalizeWifiTarget(wifiCommandTarget);
-
-      if (activeTarget) {
-        wifiBtn.disabled = true;
-        hideInlineAlert();
-        status.textContent = `Desconectando ${activeTarget}...`;
-
-        try {
-          const disconnectOut = await launcher.disconnectDevice(activeTarget);
-          const trimmedDisconnect = typeof disconnectOut === 'string' ? disconnectOut.trim() : '';
-          if (trimmedDisconnect) {
-            status.textContent = trimmedDisconnect;
-          } else {
-            status.textContent = `Desconectado de ${activeTarget}`;
-          }
-          clearWifiConnectionState();
-        } catch (error) {
-          const message = getErrorMessage(error) || `No se pudo desconectar de ${activeTarget}.`;
-          showStatusAndAlert(message, { restoreFocus: true });
-        } finally {
-          wifiBtn.disabled = false;
-        }
-        return;
-      }
-
       const ipValue = typeof ipInput?.value === 'string' ? ipInput.value.trim() : '';
       const portValue = typeof portInput?.value === 'string' ? portInput.value.trim() : '';
       const commandTarget = getWifiCommandTarget(ipValue, portValue);
@@ -6387,7 +6394,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (successMessages.has(normalizedMessage)) {
           persistWifiAddress(ipValue, portValue);
           hideRetryModal();
-          markWifiConnected(commandTarget);
+          const finalTarget = reportedTarget || commandTarget;
+          markWifiConnected(finalTarget);
           const activationTarget = reportedTarget || targetDevice;
           await activateDevice(activationTarget, { statusMessage: trimmed });
         } else {
