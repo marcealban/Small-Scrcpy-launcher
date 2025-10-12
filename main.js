@@ -254,6 +254,9 @@ let cachedGlobalSettings = null;
 let cachedAppLabels = new Map();
 let autoHideModeEnabled = false;
 let autoHideCurrentlyVisible = false;
+let autoHideActivationMoveTimer = null;
+let autoHideActivationMoveDeferred = null;
+let autoHideActivationMoveCompleted = false;
 let cursorBroadcastInterval = null;
 let lastCursorBroadcastPayload = null;
 let awaitingInitialRevealAck = false;
@@ -618,8 +621,135 @@ function requestAutoHideHide(options = {}) {
   }
 }
 
+function clearAutoHideActivationMoveTimer() {
+  if (autoHideActivationMoveTimer) {
+    clearInterval(autoHideActivationMoveTimer);
+    autoHideActivationMoveTimer = null;
+  }
+}
+
+function settleAutoHideActivationMove(success, options = {}) {
+  const { reason, silent } = options;
+  const deferred = autoHideActivationMoveDeferred;
+  autoHideActivationMoveDeferred = null;
+
+  clearAutoHideActivationMoveTimer();
+
+  if (success) {
+    autoHideActivationMoveCompleted = true;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        mainWindow.setPosition(0, 0);
+      } catch (error) {
+        console.error('No se pudo fijar la posición final del auto ocultamiento:', error);
+      }
+    }
+    if (deferred && typeof deferred.resolve === 'function') {
+      deferred.resolve(true);
+    }
+    return true;
+  }
+
+  autoHideActivationMoveCompleted = false;
+  if (!silent && deferred && typeof deferred.reject === 'function') {
+    const rejectionReason =
+      reason instanceof Error ? reason : new Error('Auto-hide activation move cancelled');
+    deferred.reject(rejectionReason);
+  }
+
+  return false;
+}
+
+function cancelAutoHideActivationMove(options = {}) {
+  const wasActive = Boolean(autoHideActivationMoveTimer || autoHideActivationMoveDeferred);
+  const { reason, silent } = options;
+  settleAutoHideActivationMove(false, { reason, silent });
+  return wasActive;
+}
+
+function startAutoHideActivationMove(duration) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    autoHideActivationMoveCompleted = false;
+    return false;
+  }
+
+  const totalDuration = Number.isFinite(duration) ? Math.max(0, Math.round(duration)) : 0;
+
+  let startX = 0;
+  let startY = 0;
+  try {
+    const position = mainWindow.getPosition();
+    if (Array.isArray(position) && position.length >= 2) {
+      startX = Number.isFinite(position[0]) ? position[0] : 0;
+      startY = Number.isFinite(position[1]) ? position[1] : 0;
+    }
+  } catch (error) {
+    console.error('No se pudo obtener la posición inicial para la animación de auto ocultamiento:', error);
+  }
+
+  const targetX = 0;
+  const targetY = 0;
+
+  autoHideActivationMoveCompleted = false;
+
+  if ((startX === targetX && startY === targetY) || totalDuration === 0) {
+    try {
+      mainWindow.setPosition(targetX, targetY);
+    } catch (error) {
+      console.error('No se pudo fijar la posición final del auto ocultamiento:', error);
+    }
+    autoHideActivationMoveCompleted = true;
+    return true;
+  }
+
+  cancelAutoHideActivationMove({ reason: new Error('Reemplazando animación de activación') });
+
+  return new Promise((resolve, reject) => {
+    autoHideActivationMoveDeferred = { resolve, reject };
+
+    const startTime = Date.now();
+    const intervalMs = Math.max(10, Math.round(totalDuration / 60) || 16);
+
+    const step = () => {
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        settleAutoHideActivationMove(false, { reason: new Error('Ventana principal no disponible') });
+        return;
+      }
+
+      const elapsed = Date.now() - startTime;
+      const progress = totalDuration > 0 ? Math.min(1, elapsed / totalDuration) : 1;
+      const nextX = Math.round(startX + (targetX - startX) * progress);
+      const nextY = Math.round(startY + (targetY - startY) * progress);
+
+      try {
+        mainWindow.setPosition(nextX, nextY);
+      } catch (error) {
+        console.error('No se pudo mover la ventana durante la animación de auto ocultamiento:', error);
+        settleAutoHideActivationMove(false, { reason: error });
+        return;
+      }
+
+      if (progress >= 1) {
+        settleAutoHideActivationMove(true);
+      }
+    };
+
+    autoHideActivationMoveTimer = setInterval(step, intervalMs);
+    if (typeof autoHideActivationMoveTimer.unref === 'function') {
+      autoHideActivationMoveTimer.unref();
+    }
+
+    step();
+  });
+}
+
 function applyAutoHideState(enabled, options = {}) {
   autoHideModeEnabled = Boolean(enabled);
+
+  if (!autoHideModeEnabled) {
+    cancelAutoHideActivationMove({ silent: true });
+    autoHideActivationMoveCompleted = false;
+  }
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (typeof mainWindow.setMovable === 'function') {
@@ -633,10 +763,14 @@ function applyAutoHideState(enabled, options = {}) {
       }
     }
     if (autoHideModeEnabled) {
-      try {
-        mainWindow.setPosition(0, 0);
-      } catch {
-        /* noop */
+      if (!autoHideActivationMoveCompleted) {
+        try {
+          mainWindow.setPosition(0, 0);
+        } catch {
+          /* noop */
+        }
+      } else {
+        autoHideActivationMoveCompleted = false;
       }
     }
   }
@@ -2713,6 +2847,23 @@ ipcMain.on('floating-button-context-menu', () => {
   if (!autoHideModeEnabled) return;
   if (!floatingButtonWindow || floatingButtonWindow.isDestroyed()) return;
   popupTrayContextMenu(floatingButtonWindow);
+});
+
+ipcMain.handle('auto-hide-start-activation-move', async (_event, duration) => {
+  try {
+    return await startAutoHideActivationMove(duration);
+  } catch (error) {
+    console.error('No se pudo iniciar el movimiento físico del auto ocultamiento:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('auto-hide-cancel-activation-move', () => {
+  const cancelled = cancelAutoHideActivationMove({
+    reason: new Error('Cancelado por el renderizador'),
+    silent: false
+  });
+  return cancelled;
 });
 
 ipcMain.handle('request-initial-auto-hide-reveal', async () => {
