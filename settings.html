@@ -18,6 +18,9 @@
     background: transparent;
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     color: #fff;
+    user-select: none;
+    -webkit-user-select: none;
+    -ms-user-select: none;
   }
 
   body {
@@ -226,6 +229,9 @@
     font-size: 14px;
     transition: all 0.2s ease;
     box-sizing: border-box;
+    user-select: text;
+    -webkit-user-select: text;
+    -ms-user-select: text;
   }
 
   .number-input:focus {
@@ -266,7 +272,6 @@
 
   .hint {
     -webkit-app-region: no-drag;
-    user-select: text;
     font-size: 12px;
     opacity: 0.7;
     line-height: 1.4;
