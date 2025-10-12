@@ -2959,6 +2959,38 @@ window.addEventListener('DOMContentLoaded', () => {
 
   clearWifiConnectionState();
 
+  if (typeof launcher !== 'undefined') {
+    if (typeof launcher.onWifiConnected === 'function') {
+      launcher.onWifiConnected((target) => {
+        const normalizedTarget = normalizeWifiTarget(target);
+        if (normalizedTarget) {
+          markWifiConnected(normalizedTarget);
+        } else {
+          markWifiConnected(wifiCommandTarget);
+        }
+      });
+    }
+
+    if (typeof launcher.onWifiDisconnected === 'function') {
+      launcher.onWifiDisconnected((target) => {
+        const normalizedTarget = normalizeWifiTarget(target);
+        if (!normalizedTarget) {
+          clearWifiConnectionState();
+          return;
+        }
+
+        if (!wifiCommandTarget) {
+          clearWifiConnectionState();
+          return;
+        }
+
+        if (wifiCommandTarget.toLowerCase() === normalizedTarget.toLowerCase()) {
+          clearWifiConnectionState();
+        }
+      });
+    }
+  }
+
   function getAppItemData(item) {
     if (!item || !(item instanceof Element)) {
       return null;

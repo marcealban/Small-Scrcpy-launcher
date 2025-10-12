@@ -88,5 +88,17 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = () => callback();
     ipcRenderer.on('initial-auto-hide-reveal-ready', subscription);
     return () => ipcRenderer.removeListener('initial-auto-hide-reveal-ready', subscription);
+  },
+  onWifiConnected: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, target) => callback(target);
+    ipcRenderer.on('wifi-connected', subscription);
+    return () => ipcRenderer.removeListener('wifi-connected', subscription);
+  },
+  onWifiDisconnected: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, target) => callback(target);
+    ipcRenderer.on('wifi-disconnected', subscription);
+    return () => ipcRenderer.removeListener('wifi-disconnected', subscription);
   }
 });

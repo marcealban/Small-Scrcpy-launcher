@@ -738,6 +738,82 @@ function run(command, options = {}) {
   });
 }
 
+function sanitizeWifiTarget(target = '') {
+  return typeof target === 'string' ? target.trim() : '';
+}
+
+function collectWifiCandidates(ip, port) {
+  const ipTrimmed = sanitizeWifiTarget(ip);
+  const portTrimmed = sanitizeWifiTarget(port);
+  const requestedTarget = ipTrimmed ? (portTrimmed ? `${ipTrimmed}:${portTrimmed}` : ipTrimmed) : '';
+  const baseTarget = ipTrimmed;
+  const fallbackTarget = ipTrimmed && !portTrimmed ? `${ipTrimmed}:5555` : '';
+  const candidates = new Set(
+    [requestedTarget, baseTarget, fallbackTarget]
+      .filter(Boolean)
+      .map(value => value.toLowerCase())
+  );
+  return { requestedTarget, baseTarget, fallbackTarget, candidates };
+}
+
+function parseWifiConnectOutput(output, ip, port) {
+  const { requestedTarget, baseTarget, fallbackTarget, candidates } = collectWifiCandidates(ip, port);
+  const trimmedOutput = typeof output === 'string' ? output.trim() : '';
+  const normalizedOutput = trimmedOutput.toLowerCase();
+  const reportedTargetMatch = trimmedOutput.match(/^(?:connected to|already connected to)\s+(.+)$/i);
+  const reportedTarget = sanitizeWifiTarget(reportedTargetMatch ? reportedTargetMatch[1] : '');
+  if (reportedTarget) {
+    candidates.add(reportedTarget.toLowerCase());
+  }
+
+  let success = false;
+  candidates.forEach(candidate => {
+    if (normalizedOutput === `connected to ${candidate}` || normalizedOutput === `already connected to ${candidate}`) {
+      success = true;
+    }
+  });
+
+  const resolvedTarget = sanitizeWifiTarget(reportedTarget || requestedTarget || baseTarget || fallbackTarget);
+  return { success, target: resolvedTarget, message: trimmedOutput };
+}
+
+function parseWifiDisconnectOutput(output, target) {
+  const sanitizedTarget = sanitizeWifiTarget(target);
+  const normalizedTarget = sanitizedTarget.toLowerCase();
+  const trimmedOutput = typeof output === 'string' ? output.trim() : '';
+  const normalizedOutput = trimmedOutput.toLowerCase();
+  const successMessages = new Set([
+    `disconnected ${normalizedTarget}`,
+    `disconnected from ${normalizedTarget}`,
+    'disconnected everything'
+  ]);
+  const success = normalizedTarget ? successMessages.has(normalizedOutput) : normalizedOutput === 'disconnected everything';
+  return { success, target: sanitizedTarget, message: trimmedOutput };
+}
+
+function broadcastWifiState({ connected, target, sender }) {
+  const channel = connected ? 'wifi-connected' : 'wifi-disconnected';
+  const sanitizedTarget = sanitizeWifiTarget(target);
+  const payload = sanitizedTarget ? [sanitizedTarget] : [];
+  const recipients = new Set();
+
+  if (sender && typeof sender.send === 'function' && !sender.isDestroyed?.()) {
+    recipients.add(sender);
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    recipients.add(mainWindow.webContents);
+  }
+
+  recipients.forEach((contents) => {
+    try {
+      contents.send(channel, ...payload);
+    } catch (error) {
+      console.error('No se pudo enviar el estado de conexión Wi-Fi:', error);
+    }
+  });
+}
+
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -2815,10 +2891,17 @@ ipcMain.handle('refresh-devices', async () => {
   return fetchAdbDevices();
 });
 
-ipcMain.handle('disconnect-device', async (_event, deviceId) => {
-  const target = typeof deviceId === 'string' ? deviceId.trim() : '';
+ipcMain.handle('disconnect-device', async (event, deviceId) => {
+  const target = sanitizeWifiTarget(deviceId);
   if (!target) return '';
-  return run(`${adb} disconnect ${target}`);
+  const output = await run(`${adb} disconnect ${target}`);
+  if (target.includes(':')) {
+    const { success } = parseWifiDisconnectOutput(output, target);
+    if (success) {
+      broadcastWifiState({ connected: false, target, sender: event?.sender });
+    }
+  }
+  return output;
 });
 
 ipcMain.handle('reconnect-device', async (_event, deviceId) => {
@@ -2847,7 +2930,12 @@ ipcMain.handle('connect-wifi', async (event, ip, port) => {
     .map(part => (typeof part === 'string' ? part.trim() : part));
   const target = connectTarget.filter(Boolean).join(':');
   if (!target) return '';
-  return await run(`${adb} connect ${target}`);
+  const output = await run(`${adb} connect ${target}`);
+  const { success, target: resolvedTarget } = parseWifiConnectOutput(output, ip, port);
+  if (success) {
+    broadcastWifiState({ connected: true, target: resolvedTarget || target, sender: event?.sender });
+  }
+  return output;
 });
 
 ipcMain.handle('run-icon-extraction-flow', async (_event, deviceId) => {
