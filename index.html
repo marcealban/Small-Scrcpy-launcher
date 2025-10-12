@@ -6319,8 +6319,15 @@ window.addEventListener('DOMContentLoaded', () => {
         });
         return;
       }
-      const colonDevice = `${ipValue}:${portValue}`;
-      const targetDevice = portValue ? colonDevice : ipValue;
+      const requestedTarget = commandTarget;
+      const baseTarget = getWifiCommandTarget(ipValue, '');
+      const fallbackTarget = !portValue ? getWifiCommandTarget(ipValue, '5555') : '';
+      const candidateTargets = new Set(
+        [requestedTarget, baseTarget, fallbackTarget]
+          .filter(Boolean)
+          .map(target => target.toLowerCase())
+      );
+      const targetDevice = requestedTarget || baseTarget || fallbackTarget;
       status.textContent = 'Conectando por Wi-Fi...';
       hideInlineAlert();
       hideDeviceModal();
@@ -6333,18 +6340,24 @@ window.addEventListener('DOMContentLoaded', () => {
           status.textContent = trimmed;
         }
         const normalizedMessage = trimmed.toLowerCase();
+        const reportedTargetMatch = trimmed.match(/^(?:connected to|already connected to)\s+(.+)$/i);
+        const reportedTarget = reportedTargetMatch ? reportedTargetMatch[1].trim() : '';
+        if (reportedTarget) {
+          candidateTargets.add(reportedTarget.toLowerCase());
+        }
+
         const successMessages = new Set();
-        [colonDevice, targetDevice].forEach(candidate => {
-          if (!candidate) return;
-          successMessages.add(`connected to ${candidate}`.toLowerCase());
-          successMessages.add(`already connected to ${candidate}`.toLowerCase());
+        candidateTargets.forEach(candidate => {
+          successMessages.add(`connected to ${candidate}`);
+          successMessages.add(`already connected to ${candidate}`);
         });
 
         if (successMessages.has(normalizedMessage)) {
           persistWifiAddress(ipValue, portValue);
           hideRetryModal();
           markWifiConnected(commandTarget);
-          await activateDevice(targetDevice, { statusMessage: trimmed });
+          const activationTarget = reportedTarget || targetDevice;
+          await activateDevice(activationTarget, { statusMessage: trimmed });
         } else {
           const fallbackMessage = trimmed || 'No se pudo conectar por Wi-Fi.';
           showStatusAndAlert(fallbackMessage, { restoreFocus: true });
