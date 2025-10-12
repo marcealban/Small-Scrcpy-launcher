@@ -2837,7 +2837,17 @@ ipcMain.handle('set-current-device', async (_event, deviceId) => {
 });
 
 ipcMain.handle('connect-wifi', async (event, ip, port) => {
-  return await run(`${adb} connect ${ip}:${port}`);
+  const connectTarget = [ip, port]
+    .filter(part => {
+      if (typeof part === 'string') {
+        return Boolean(part.trim());
+      }
+      return Boolean(part);
+    })
+    .map(part => (typeof part === 'string' ? part.trim() : part));
+  const target = connectTarget.filter(Boolean).join(':');
+  if (!target) return '';
+  return await run(`${adb} connect ${target}`);
 });
 
 ipcMain.handle('run-icon-extraction-flow', async (_event, deviceId) => {
