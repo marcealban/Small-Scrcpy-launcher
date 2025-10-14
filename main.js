@@ -2959,6 +2959,11 @@ ipcMain.handle('scrcpy-start-update', async () => {
   }
 });
 
+ipcMain.handle('scrcpy-retry-initial-download', async () => {
+  await initializeScrcpyLifecycle();
+  return true;
+});
+
 ipcMain.handle('open-external', async (_event, url) => {
   if (typeof url !== 'string') return false;
   const normalized = url.trim();
@@ -3024,6 +3029,18 @@ ipcMain.handle('close', () => {
   return true;
 });
 
+ipcMain.handle('quit-app', () => {
+  initiateAppQuit();
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.close();
+    }
+  } catch {
+    /* noop */
+  }
+  return true;
+});
+
 ipcMain.handle('minimize', () => {
   if (mainWindow) mainWindow.minimize();
 });
@@ -3045,7 +3062,20 @@ ipcMain.handle('refresh-devices', async () => {
 ipcMain.handle('disconnect-device', async (event, deviceId) => {
   const target = sanitizeWifiTarget(deviceId);
   if (!target) return '';
-  const output = await run(`${adb} disconnect ${target}`);
+  let output = '';
+  try {
+    output = await run(`${adb} disconnect ${target}`);
+  } catch (error) {
+    const message = typeof error?.message === 'string' ? error.message : '';
+    if (message && /no such device/i.test(message)) {
+      const friendlyMessage = target
+        ? `El dispositivo ${target} ya no está conectado.`
+        : 'El dispositivo ya no está conectado.';
+      broadcastWifiState({ connected: false, target, sender: event?.sender });
+      return friendlyMessage;
+    }
+    throw error;
+  }
   if (target.includes(':')) {
     const { success } = parseWifiDisconnectOutput(output, target);
     if (success) {
