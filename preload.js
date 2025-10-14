@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('launcher', {
     return () => ipcRenderer.removeListener('reset-app-counts', subscription);
   },
   startScrcpyUpdate: () => ipcRenderer.invoke('scrcpy-start-update'),
+  retryInitialDownload: () => ipcRenderer.invoke('scrcpy-retry-initial-download'),
   onScrcpyLifecycleEvent: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const subscription = (_event, payload) => callback(payload);
@@ -108,5 +109,6 @@ contextBridge.exposeInMainWorld('launcher', {
     const subscription = (_event, target) => callback(target);
     ipcRenderer.on('wifi-disconnected', subscription);
     return () => ipcRenderer.removeListener('wifi-disconnected', subscription);
-  }
+  },
+  quitApp: () => ipcRenderer.invoke('quit-app')
 });

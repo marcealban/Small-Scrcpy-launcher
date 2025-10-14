@@ -751,6 +751,7 @@
   }
 
   body[data-theme='light'] .scrcpy-download-close,
+  body[data-theme='light'] .scrcpy-download-retry,
   body[data-theme='light'] .scrcpy-update-close-button {
     border-color: rgba(0, 0, 0, 0.15);
     background: rgba(0, 0, 0, 0.06);
@@ -781,6 +782,7 @@
   }
 
   body[data-theme='light'] .scrcpy-download-close:hover,
+  body[data-theme='light'] .scrcpy-download-retry:hover,
   body[data-theme='light'] .scrcpy-update-close-button:hover {
     background: rgba(0, 0, 0, 0.12);
   }
@@ -1077,25 +1079,58 @@
     white-space: pre-line;
   }
 
-  .scrcpy-download-close {
-    display: none;
-    padding: 8px 18px;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-    cursor: pointer;
-    transition: background 0.2s ease, transform 0.2s ease;
+  .scrcpy-download-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
-  .scrcpy-download-close:hover {
-    background: rgba(255, 255, 255, 0.2);
+  .scrcpy-download-button {
+    display: none;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: none;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  }
+
+  .scrcpy-download-button:hover {
     transform: translateY(-1px);
   }
 
-  .scrcpy-download-close:focus-visible {
+  .scrcpy-download-button:focus-visible {
     outline: 2px solid var(--focus-outline-color);
     outline-offset: 2px;
+  }
+
+  .scrcpy-download-button[disabled] {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  .scrcpy-download-retry {
+    background: linear-gradient(135deg, #ff6a3d, #ff3d81);
+    box-shadow: 0 6px 18px rgba(255, 80, 110, 0.4);
+  }
+
+  .scrcpy-download-retry:hover {
+    background: linear-gradient(135deg, #ff8058, #ff5491);
+  }
+
+  .scrcpy-download-close {
+    background: linear-gradient(135deg, #1d84fd, #6c45ff);
+    box-shadow: 0 6px 18px rgba(29, 132, 253, 0.35);
+  }
+
+  .scrcpy-download-close:hover {
+    background: linear-gradient(135deg, #2b8eff, #7a57ff);
   }
 
   .scrcpy-update-progress-card {
@@ -2613,7 +2648,10 @@
       <div id="scrcpyDownloadSpinner" class="scrcpy-download-spinner" aria-hidden="true"></div>
     </div>
     <div id="scrcpyDownloadMessage" class="scrcpy-download-message"></div>
-    <button type="button" id="scrcpyDownloadClose" class="scrcpy-download-close">Cerrar</button>
+    <div class="scrcpy-download-actions">
+      <button type="button" id="scrcpyDownloadRetry" class="scrcpy-download-button scrcpy-download-retry">Reintentar</button>
+      <button type="button" id="scrcpyDownloadClose" class="scrcpy-download-button scrcpy-download-close">Cerrar</button>
+    </div>
   </div>
 </div>
 
@@ -2932,6 +2970,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const scrcpyDownloadTitle = document.getElementById('scrcpyDownloadTitle');
   const scrcpyDownloadSpinner = document.getElementById('scrcpyDownloadSpinner');
   const scrcpyDownloadMessage = document.getElementById('scrcpyDownloadMessage');
+  const scrcpyDownloadRetry = document.getElementById('scrcpyDownloadRetry');
   const scrcpyDownloadClose = document.getElementById('scrcpyDownloadClose');
   const scrcpyUpdateProgressModal = document.getElementById('scrcpyUpdateProgressModal');
   const scrcpyUpdateProgressTitle = document.getElementById('scrcpyUpdateProgressTitle');
@@ -3169,6 +3208,7 @@ window.addEventListener('DOMContentLoaded', () => {
   let pendingUpdateInfo = null;
   let updateRequestInFlight = false;
   let initialDownloadCompleted = false;
+  let initialDownloadFailed = false;
   let updateFlowCompleted = false;
 
   const DEFAULT_ACCENT_COLOR = '#0078d4';
@@ -3524,8 +3564,32 @@ window.addEventListener('DOMContentLoaded', () => {
     scrcpyDownloadClose.style.display = visible ? 'inline-flex' : 'none';
   }
 
+  function setDownloadRetryVisible(visible) {
+    if (!scrcpyDownloadRetry) return;
+    scrcpyDownloadRetry.style.display = visible ? 'inline-flex' : 'none';
+  }
+
+  function setDownloadRetryEnabled(enabled) {
+    if (!scrcpyDownloadRetry) return;
+    if (enabled) {
+      scrcpyDownloadRetry.removeAttribute('disabled');
+    } else {
+      scrcpyDownloadRetry.setAttribute('disabled', 'true');
+    }
+  }
+
   if (scrcpyDownloadClose) {
     scrcpyDownloadClose.addEventListener('click', () => {
+      if (initialDownloadFailed) {
+        if (typeof launcher !== 'undefined' && typeof launcher.quitApp === 'function') {
+          launcher.quitApp();
+        } else if (typeof launcher !== 'undefined' && typeof launcher.close === 'function') {
+          launcher.close();
+        } else {
+          window.close();
+        }
+        return;
+      }
       hideDownloadModal();
       try {
         scrcpyDownloadClose.blur();
@@ -3535,13 +3599,48 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (scrcpyDownloadRetry) {
+    scrcpyDownloadRetry.addEventListener('click', async () => {
+      if (typeof launcher === 'undefined' || typeof launcher.retryInitialDownload !== 'function') {
+        setDownloadMessage('La descarga automática no está disponible en este modo.');
+        return;
+      }
+
+      initialDownloadFailed = false;
+      setDownloadCloseVisible(false);
+      setDownloadRetryVisible(false);
+      setDownloadRetryEnabled(false);
+
+      try {
+        await launcher.retryInitialDownload();
+      } catch (error) {
+        initialDownloadFailed = true;
+        setDownloadRetryEnabled(true);
+        const message = getErrorMessage(error) || 'No se pudo iniciar la descarga.';
+        setDownloadMessage(message);
+        setDownloadCloseVisible(true);
+        setDownloadRetryVisible(true);
+        if (scrcpyDownloadRetry) {
+          try {
+            scrcpyDownloadRetry.focus();
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    });
+  }
+
   function handleInitialDownloadStarted() {
     initialDownloadCompleted = false;
+    initialDownloadFailed = false;
     showDownloadModal();
     setDownloadTitle('Descargando');
     setDownloadSpinnerVisible(true);
     setDownloadMessage('');
     setDownloadCloseVisible(false);
+    setDownloadRetryVisible(false);
+    setDownloadRetryEnabled(false);
   }
 
   function handleInitialDownloadStage(stage) {
@@ -3576,6 +3675,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function handleInitialDownloadComplete(payload) {
     initialDownloadCompleted = true;
+    initialDownloadFailed = false;
     showDownloadModal();
     setDownloadTitle('¡Descarga finalizada!');
     setDownloadSpinnerVisible(false);
@@ -3584,6 +3684,8 @@ window.addEventListener('DOMContentLoaded', () => {
       : 'Los archivos de scrcpy están listos.';
     setDownloadMessage(message);
     setDownloadCloseVisible(true);
+    setDownloadRetryVisible(false);
+    setDownloadRetryEnabled(true);
     if (scrcpyDownloadClose) {
       window.setTimeout(() => {
         try {
@@ -3597,11 +3699,23 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function handleInitialDownloadError(payload) {
     initialDownloadCompleted = true;
+    initialDownloadFailed = true;
     showDownloadModal();
     setDownloadTitle('Ocurrió un problema');
     setDownloadSpinnerVisible(false);
     setDownloadMessage((payload && payload.message) || 'No se pudo completar la descarga.');
     setDownloadCloseVisible(true);
+    setDownloadRetryVisible(true);
+    setDownloadRetryEnabled(true);
+    if (scrcpyDownloadRetry) {
+      window.setTimeout(() => {
+        try {
+          scrcpyDownloadRetry.focus();
+        } catch {
+          /* ignore */
+        }
+      }, 100);
+    }
   }
 
   function showUpdateProgressModal() {
