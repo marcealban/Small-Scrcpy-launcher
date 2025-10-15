@@ -177,13 +177,27 @@
             updateWindowInteractivity(false);
         }
 
+        function isCursorCurrentlyOverButton() {
+            if (!lastCursorPosition) {
+                return false;
+            }
+            return isCursorOverButton(lastCursorPosition.x, lastCursorPosition.y);
+        }
+
+        function resolveImmediateInteractivity() {
+            if (pinnedByLauncher) {
+                return isCursorCurrentlyOverButton();
+            }
+            return true;
+        }
+
         function applyVisibleState() {
             clearTimeout(showTimeout);
             showTimeout = null;
             button.classList.add('visible');
             isVisible = true;
             isHiding = false;
-            updateWindowInteractivity(true);
+            updateWindowInteractivity(resolveImmediateInteractivity());
         }
 
         function showButton(options = {}) {
@@ -255,7 +269,7 @@
             if (button.classList.contains('visible')) {
                 isVisible = true;
                 isHiding = false;
-                updateWindowInteractivity(true);
+                updateWindowInteractivity(resolveImmediateInteractivity());
                 if (awaitingInitialRevealAck) {
                     reportInitialRevealComplete();
                 }
@@ -338,7 +352,7 @@
 
             const cursorOverButton = isCursorOverButton(x, y);
 
-            if (isVisible && !pinnedByLauncher) {
+            if (isVisible) {
                 updateWindowInteractivity(cursorOverButton);
             }
 
@@ -381,6 +395,7 @@
             if (pinnedByLauncher) {
                 initialRevealInProgress = false;
                 showButton({ force: true });
+                updateWindowInteractivity(isCursorCurrentlyOverButton());
             } else if (!autoHideEnabled) {
                 forceHideButton();
             } else {
