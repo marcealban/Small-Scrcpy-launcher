@@ -2697,7 +2697,7 @@
       <button class="modal-close" id="retryModalClose" aria-label="Cerrar" type="button">✖</button>
     </div>
     <p class="retry-message">Comprueba la conexión USB o utiliza la opción de conexión por Wi-Fi.</p>
-    <button id="retryBtn">Reintentar</button>
+    <button id="retryBtn">Conectar por USB</button>
     <div class="wifi-section">
       <div class="retry-wifi-title">Conectar por Wi-Fi</div>
       <div class="wifi-inputs">
@@ -2987,6 +2987,8 @@ window.addEventListener('DOMContentLoaded', () => {
     ? CONNECT_BUTTON_CONNECT_TEXT.replace(/conectar/i, 'Desconectar')
     : 'Desconectar';
   let wifiCommandTarget = '';
+  const RETRY_BUTTON_USB_TEXT = 'Conectar por USB';
+  const RETRY_BUTTON_RETRY_TEXT = 'Reintentar';
 
   function normalizeWifiTarget(target) {
     return typeof target === 'string' ? target.trim() : '';
@@ -3019,6 +3021,19 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   clearWifiConnectionState();
+
+  function setRetryButtonLabel(text) {
+    if (!retryBtn) return;
+    retryBtn.textContent = text;
+  }
+
+  function resetRetryButtonLabel() {
+    setRetryButtonLabel(RETRY_BUTTON_USB_TEXT);
+  }
+
+  function markRetryButtonAsRetry() {
+    setRetryButtonLabel(RETRY_BUTTON_RETRY_TEXT);
+  }
 
   if (typeof launcher !== 'undefined') {
     if (typeof launcher.onWifiConnected === 'function') {
@@ -6639,7 +6654,8 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  async function attemptConnect() {
+  async function attemptConnect(options = {}) {
+    const initiatedFromModal = Boolean(options && options.initiatedFromModal);
     const activeWifiTarget = normalizeWifiTarget(wifiCommandTarget);
 
     if (activeWifiTarget) {
@@ -6675,6 +6691,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
     status.textContent = 'Conectando...';
     hideDeviceModal();
+    if (initiatedFromModal && retryBtn) {
+      retryBtn.disabled = true;
+    }
 
     if (typeof launcher !== 'undefined') {
       try {
@@ -6688,7 +6707,8 @@ window.addEventListener('DOMContentLoaded', () => {
         const devices = normalizeDeviceList(result && Array.isArray(result.devices) ? result.devices : []);
 
         if (devices.length === 0) {
-          retryModal.classList.add('show');
+          markRetryButtonAsRetry();
+          showRetryModal({ resetButton: false });
           return;
         }
 
@@ -6708,6 +6728,8 @@ window.addEventListener('DOMContentLoaded', () => {
       } catch (error) {
         const message = error && typeof error.message === 'string' ? error.message : String(error);
         status.textContent = message;
+        markRetryButtonAsRetry();
+        showRetryModal({ resetButton: false });
       }
     } else {
       // Modo demo
@@ -6720,15 +6742,50 @@ window.addEventListener('DOMContentLoaded', () => {
       allPackages = demoApps;
       renderLists(allPackages);
     }
+
+    if (initiatedFromModal && retryBtn) {
+      retryBtn.disabled = false;
+    }
   }
 
-  connectBtn.addEventListener('click', attemptConnect);
+  function showRetryModal({ resetButton = false } = {}) {
+    if (!retryModal) return;
+    if (resetButton) {
+      resetRetryButtonLabel();
+    }
+    if (retryBtn) {
+      retryBtn.disabled = false;
+    }
+    retryModal.classList.add('show');
+  }
+
   function hideRetryModal() {
     if (!retryModal) return;
     retryModal.classList.remove('show');
+    resetRetryButtonLabel();
+    if (retryBtn) {
+      retryBtn.disabled = false;
+    }
   }
 
-  retryBtn.addEventListener('click', attemptConnect);
+  if (connectBtn) {
+    connectBtn.addEventListener('click', () => {
+      const activeWifiTarget = normalizeWifiTarget(wifiCommandTarget);
+      if (activeWifiTarget) {
+        attemptConnect();
+        return;
+      }
+
+      showRetryModal({ resetButton: true });
+      if (status) {
+        status.textContent = 'Selecciona cómo quieres conectar.';
+      }
+    });
+  }
+
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => attemptConnect({ initiatedFromModal: true }));
+  }
 
   if (retryModalClose) {
     retryModalClose.addEventListener('click', () => {
