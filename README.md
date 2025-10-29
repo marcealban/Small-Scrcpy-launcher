@@ -1,18 +1,48 @@
 # Small Scrcpy Launcher
 
+<img src="Screenshots/Main Window.png" width="400" align="right" alt="Ventana principal de Small Scrcpy Launcher" />
+
 _Una interfaz gráfica para [scrcpy](https://github.com/Genymobile/scrcpy)_
 
 **Small Scrcpy Launcher** es una interfaz gráfica diseñada para hacer más accesible y práctica la experiencia de uso de [scrcpy](https://github.com/Genymobile/scrcpy), el reconocido proyecto de [Genymobile](https://github.com/Genymobile) que permite mostrar y controlar dispositivos Android desde una computadora mediante ADB.
 
 A diferencia de scrcpy, que opera principalmente desde la línea de comandos, este launcher ofrece un entorno visual intuitivo orientado al usuario común, simplificando la ejecución y organización de las aplicaciones Android reflejadas en el PC.
 
+La interfaz muestra todas tus aplicaciones Android con sus iconos originales, permitiéndote iniciarlas con un simple clic, sin necesidad de recordar comandos ni paquetes.
+
+<br clear="right"/>
+
 ## Características
 
- - **Interfaz visual amigable**: inicia scrcpy sin comandos ni configuraciones complejas
- - **Anclaje opcional en pantalla**: fija el programa al borde superior izquierdo del monitor para acceso rápido con solo llevar el cursor a la esquina
- - **Extracción automática de iconos**: presentación limpia y organizada de las aplicaciones Android
- - **Preferencias individuales**: cada aplicación recuerda su modo de visualización o configuración personalizada
- - **Acceso permanente**: el botón anclado permanece visible y ofrece acceso inmediato a todas las funciones
+### Interfaz visual amigable
+
+Inicia scrcpy sin comandos ni configuraciones complejas. Todas tus aplicaciones Android se muestran de forma visual y organizada, listas para ejecutarse con un clic.
+
+### Modo anclado para acceso instantáneo
+
+<img src="Screenshots/WindowHide.gif" width="80%" alt="Activación del modo anclado" />
+
+El programa puede ocultarse automáticamente en la esquina superior izquierda de tu pantalla, manteniéndose accesible sin interferir con otras aplicaciones. Simplemente activa el modo anclado y la ventana se minimizará elegantemente, lista para aparecer cuando la necesites.
+
+### Acceso rápido desde cualquier lugar
+
+<img src="Screenshots/OpenApp.gif" width="80%" alt="Abrir aplicación desde modo anclado" />
+
+Con el modo anclado activado, lleva tu cursor a la esquina superior izquierda para revelar el botón de acceso rápido. Un clic y tendrás tu lista de aplicaciones disponible al instante, como un menú de inicio oculto que no interfiere con tu flujo de trabajo.
+
+### Múltiples aplicaciones simultáneas
+
+<img src="Screenshots/MultipleWindows.png" alt="Múltiples aplicaciones Android ejecutándose simultáneamente" />
+
+Ejecuta varias aplicaciones de tu dispositivo Android al mismo tiempo, cada una en su propia ventana independiente. Puedes hacer mirror de la pantalla principal de tu teléfono mientras ejecutas otras apps en ventanas separadas, dejando libre el dispositivo para otros usos.
+
+### Extracción automática de iconos
+
+Los iconos de tus aplicaciones Android se extraen automáticamente, proporcionando una presentación limpia y familiar que hace más fácil encontrar lo que buscas.
+
+### Preferencias individuales
+
+Cada aplicación recuerda su configuración personalizada: modo de visualización, resolución preferida, orientación, y más. Tus ajustes se guardan automáticamente para la próxima vez.
 
 ## Agradecimientos
 
@@ -117,11 +147,10 @@ Para volver a usar Small Scrcpy Launcher, reactívalas siguiendo los pasos anter
 
 ## Apoyar el proyecto
 
-Si Small Scrcpy Launcher te resulta útil y quieres apoyar su desarrollo, puedes:
+Si Small Scrcpy Launcher te resulta útil y quieres apoyar su desarrollo, puedes invitarme un café:
 
- - [GitHub Sponsors](https://github.com/sponsors/TU_USUARIO)
- - [Ko-fi](https://ko-fi.com/TU_USUARIO)
- - [PayPal](https://paypal.me/TU_USUARIO)
+ - [Ko-fi](https://ko-fi.com/marcealban)
+ - [PayPal](https://www.paypal.com/paypalme/marcealban1)
 
 Cualquier contribución es apreciada y ayuda a mantener el proyecto activo. ¡Gracias!
 
@@ -132,9 +161,17 @@ Cualquier contribución es apreciada y ayuda a mantener el proyecto activo. ¡Gr
 
 ## Licencia
 
+Copyright (c) 2025 Marcelo Albán
+
 Este proyecto está licenciado bajo la Licencia MIT. Ver el archivo [LICENSE](LICENSE) para más detalles.
 
-scrcpy está licenciado bajo Apache License 2.0.
+---
+
+**Sobre scrcpy:**
+
+Este proyecto utiliza [scrcpy](https://github.com/Genymobile/scrcpy), que está licenciado bajo Apache License 2.0:
 
     Copyright (C) 2018 Genymobile
     Copyright (C) 2018-2025 Romain Vimont
+
+Para más información sobre la licencia de scrcpy, consulta su [repositorio oficial](https://github.com/Genymobile/scrcpy/blob/master/LICENSE).
