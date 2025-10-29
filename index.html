@@ -2693,7 +2693,7 @@
 <div id="retryModal" class="retry-modal">
   <div class="retry-content">
     <div class="retry-header">
-      <span class="retry-title">No se detectó ningún dispositivo</span>
+      <span class="retry-title">Conectar un dispositivo</span>
       <button class="modal-close" id="retryModalClose" aria-label="Cerrar" type="button">✖</button>
     </div>
     <p class="retry-message">Comprueba la conexión USB o utiliza la opción de conexión por Wi-Fi.</p>
@@ -2957,6 +2957,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const contextMenu = document.getElementById('contextMenu');
   const contextMenuBackdrop = document.getElementById('contextMenuBackdrop');
   const retryModal = document.getElementById('retryModal');
+  const retryTitle = retryModal ? retryModal.querySelector('.retry-title') : null;
   const retryBtn = document.getElementById('retryBtn');
   const retryModalClose = document.getElementById('retryModalClose');
   const deviceModal = document.getElementById('deviceModal');
@@ -2989,6 +2990,17 @@ window.addEventListener('DOMContentLoaded', () => {
   let wifiCommandTarget = '';
   const RETRY_BUTTON_USB_TEXT = 'Conectar por USB';
   const RETRY_BUTTON_RETRY_TEXT = 'Reintentar';
+  const RETRY_MODAL_TITLE_DEFAULT = 'Conectar un dispositivo';
+  const RETRY_MODAL_TITLE_NO_DEVICE = 'No se detectó ningún dispositivo';
+
+  function setRetryModalTitle(text) {
+    if (!retryTitle || typeof text !== 'string') return;
+    retryTitle.textContent = text;
+  }
+
+  function resetRetryModalTitle() {
+    setRetryModalTitle(RETRY_MODAL_TITLE_DEFAULT);
+  }
 
   function normalizeWifiTarget(target) {
     return typeof target === 'string' ? target.trim() : '';
@@ -3021,6 +3033,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   clearWifiConnectionState();
+  resetRetryModalTitle();
 
   function setRetryButtonLabel(text) {
     if (!retryBtn) return;
@@ -6708,7 +6721,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         if (devices.length === 0) {
           markRetryButtonAsRetry();
-          showRetryModal({ resetButton: false });
+          showRetryModal({ resetButton: false, title: RETRY_MODAL_TITLE_NO_DEVICE });
           return;
         }
 
@@ -6729,7 +6742,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const message = error && typeof error.message === 'string' ? error.message : String(error);
         status.textContent = message;
         markRetryButtonAsRetry();
-        showRetryModal({ resetButton: false });
+        showRetryModal({ resetButton: false, title: RETRY_MODAL_TITLE_NO_DEVICE });
       }
     } else {
       // Modo demo
@@ -6748,8 +6761,13 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function showRetryModal({ resetButton = false } = {}) {
+  function showRetryModal({ resetButton = false, title } = {}) {
     if (!retryModal) return;
+    if (typeof title === 'string' && title.trim()) {
+      setRetryModalTitle(title);
+    } else {
+      resetRetryModalTitle();
+    }
     if (resetButton) {
       resetRetryButtonLabel();
     }
@@ -6763,6 +6781,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!retryModal) return;
     retryModal.classList.remove('show');
     resetRetryButtonLabel();
+    resetRetryModalTitle();
     if (retryBtn) {
       retryBtn.disabled = false;
     }
@@ -6776,7 +6795,7 @@ window.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      showRetryModal({ resetButton: true });
+      showRetryModal({ resetButton: true, title: RETRY_MODAL_TITLE_DEFAULT });
       if (status) {
         status.textContent = 'Selecciona cómo quieres conectar.';
       }
