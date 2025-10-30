@@ -12,6 +12,20 @@ La interfaz muestra todas tus aplicaciones Android con sus iconos originales, pe
 
 <br clear="right"/>
 
+## Descargar
+
+Descarga la última versión desde la [página de releases](https://github.com/marcealban/Small-Scrcpy-launcher/releases/latest).
+
+**Versiones disponibles:**
+- **Setup (Instalador):** Instalación completa con accesos directos
+- **Portable:** Ejecutable independiente sin instalación
+
+### Requisitos del sistema
+
+ - Windows 10 o Windows 11 (64-bit)
+ - [scrcpy](https://github.com/Genymobile/scrcpy/releases/latest) instalado o incluido en el paquete
+ - Dispositivo Android con depuración USB activada
+
 ## Características
 
 ### Interfaz visual amigable
