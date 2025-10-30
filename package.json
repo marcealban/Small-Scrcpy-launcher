@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "test": "echo \"No tests\"",
-    "build": "electron-builder -w portable"
+    "build": "electron-builder --win nsis portable --x64"
   },
   "build": {
     "appId": "com.scrcpy.launcher",
@@ -19,8 +19,23 @@
       }
     ],
     "win": {
-      "target": "portable",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
       "icon": "Resources/icon.png"
+    },
+    "nsis": {
+      "artifactName": "ScrcpyLauncher Setup_Win_${arch}_${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "ScrcpyLauncher Portable_Win_${arch}_${version}.${ext}"
     }
   },
   "dependencies": {},
