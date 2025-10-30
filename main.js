@@ -58,6 +58,8 @@ let floatingButtonWindow;
 let currentDevice = '';
 let tray = null;
 let isAppQuitting = false;
+let mainWindowLoaded = false;
+let pendingLauncherUpdatePayload = null;
 const base = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
 const adb = process.platform === 'win32' ? `"${path.join(base, 'adb.exe')}"` : 'adb';
 const scrcpyExecutable = process.platform === 'win32' ? path.join(base, 'scrcpy.exe') : 'scrcpy';
@@ -79,6 +81,11 @@ const resourcesDir = path.join(__dirname, 'Resources');
 const ICON_PATH = path.join(resourcesDir, 'icon.png');
 const isPortable = Boolean(process.env.PORTABLE_EXECUTABLE_FILE);
 const executablePath = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+const rawAppVersion = typeof app.getVersion === 'function' ? app.getVersion() : '';
+const appVersion = typeof rawAppVersion === 'string' && rawAppVersion.trim()
+  ? rawAppVersion.trim()
+  : '0.0.0';
+const DEFAULT_USER_AGENT = `SmallScrcpyLauncher/${appVersion}`;
 
 const STARTUP_DIR = process.platform === 'win32'
   ? path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')
@@ -88,10 +95,12 @@ const STARTUP_LNK = STARTUP_DIR ? path.join(STARTUP_DIR, 'Scrcpy Launcher (Inici
 const ICON_EXTRACTOR_FILENAME = 'IconExtractor.apk';
 const ICON_EXTRACTOR_RESOURCE_PATH = path.join(resourcesDir, ICON_EXTRACTOR_FILENAME);
 const SCRCPY_RELEASE_API = 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest';
+const LAUNCHER_RELEASE_API = 'https://api.github.com/repos/marcealban/Small-Scrcpy-launcher/releases/latest';
+const LAUNCHER_RELEASE_LATEST_URL = 'https://github.com/marcealban/Small-Scrcpy-launcher/releases/latest';
 const SCRCPY_MARKER_PREFIX = 'scrcpy-win64-v';
 const SCRCPY_DOWNLOAD_IDENTIFIER = 'scrcpy-win64';
 const SCRCPY_ARCHIVE_EXTENSION = '.zip';
-const SCRCPY_USER_AGENT = 'SmallScrcpyLauncher/0.9.9';
+const SCRCPY_USER_AGENT = DEFAULT_USER_AGENT;
 const SCRCPY_MAX_REDIRECTS = 5;
 const DOWNLOAD_CONTEXT_INITIAL = 'initial';
 const DOWNLOAD_CONTEXT_UPDATE = 'update';
@@ -1653,6 +1662,21 @@ function emitScrcpyEvent(type, payload = {}) {
   }
 }
 
+function deliverLauncherUpdatePayload() {
+  if (!pendingLauncherUpdatePayload) return;
+  if (!mainWindow || mainWindow.isDestroyed() || !mainWindowLoaded) return;
+  try {
+    mainWindow.webContents.send('launcher-update-available', pendingLauncherUpdatePayload);
+  } catch (error) {
+    console.error('No se pudo enviar la notificación de actualización del launcher:', error);
+  }
+}
+
+function queueLauncherUpdatePayload(payload) {
+  pendingLauncherUpdatePayload = payload;
+  deliverLauncherUpdatePayload();
+}
+
 const SCRCPY_ERROR_MESSAGES = {
   network: 'Error de conexión a internet.',
   download: 'Error en la descarga.',
@@ -1671,7 +1695,7 @@ function getScrcpyErrorPayload(error) {
   return { code, message };
 }
 
-function fetchJson(url, redirectCount = 0) {
+function fetchJson(url, redirectCount = 0, userAgent = SCRCPY_USER_AGENT) {
   return new Promise((resolve, reject) => {
     if (!url) {
       const error = new Error('URL inválida.');
@@ -1685,9 +1709,12 @@ function fetchJson(url, redirectCount = 0) {
       reject(error);
       return;
     }
+    const normalizedAgent = typeof userAgent === 'string' && userAgent.trim()
+      ? userAgent.trim()
+      : SCRCPY_USER_AGENT;
     const request = https.get(url, {
       headers: {
-        'User-Agent': SCRCPY_USER_AGENT,
+        'User-Agent': normalizedAgent,
         Accept: 'application/vnd.github+json',
         'Accept-Encoding': 'identity',
       },
@@ -1696,7 +1723,7 @@ function fetchJson(url, redirectCount = 0) {
       if (statusCode >= 300 && statusCode < 400 && headers.location) {
         response.resume();
         const redirected = new URL(headers.location, url).toString();
-        resolve(fetchJson(redirected, redirectCount + 1));
+        resolve(fetchJson(redirected, redirectCount + 1, normalizedAgent));
         return;
       }
       if (statusCode !== 200) {
@@ -1777,7 +1804,7 @@ async function fetchLatestRelease(force = false) {
   if (!force && latestReleaseCache) {
     return latestReleaseCache;
   }
-  const data = await fetchJson(SCRCPY_RELEASE_API);
+  const data = await fetchJson(SCRCPY_RELEASE_API, 0, SCRCPY_USER_AGENT);
   if (!data || typeof data !== 'object') {
     const error = new Error('No se pudo obtener la información de la versión.');
     error.code = 'network';
@@ -1826,6 +1853,97 @@ async function fetchLatestRelease(force = false) {
     changelog,
   };
   return latestReleaseCache;
+}
+
+async function fetchLatestLauncherRelease() {
+  const data = await fetchJson(LAUNCHER_RELEASE_API, 0, DEFAULT_USER_AGENT);
+  if (!data || typeof data !== 'object') {
+    const error = new Error('No se pudo obtener la información de la versión del launcher.');
+    error.code = 'network';
+    throw error;
+  }
+
+  const normalizedVersion = normalizeVersion(data.tag_name || data.name);
+  if (!normalizedVersion) {
+    const error = new Error('No se pudo determinar la versión del launcher.');
+    error.code = 'corrupt';
+    throw error;
+  }
+
+  const rawChangelog = typeof data.body === 'string' ? data.body : '';
+  const changelog = extractChangelogSummary(rawChangelog);
+  const releaseUrl = typeof data.html_url === 'string' && data.html_url.trim()
+    ? data.html_url.trim()
+    : LAUNCHER_RELEASE_LATEST_URL;
+
+  const assets = Array.isArray(data.assets) ? data.assets : [];
+  let portableAsset = null;
+  let setupAsset = null;
+  let firstDownloadableAsset = null;
+
+  assets.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const { browser_download_url: downloadUrl } = entry;
+    if (typeof downloadUrl !== 'string') return;
+    const trimmedUrl = downloadUrl.trim();
+    if (!trimmedUrl) return;
+    const normalizedAsset = {
+      name: typeof entry.name === 'string' ? entry.name : '',
+      url: trimmedUrl,
+    };
+    if (!firstDownloadableAsset) {
+      firstDownloadableAsset = normalizedAsset;
+    }
+    const name = typeof entry.name === 'string' ? entry.name.toLowerCase() : '';
+    if (!portableAsset && name.includes('portable')) {
+      portableAsset = normalizedAsset;
+    }
+    if (!setupAsset && (name.includes('setup') || name.includes('installer') || name.includes('instalador'))) {
+      setupAsset = normalizedAsset;
+    }
+  });
+
+  let recommendedAsset = isPortable ? (portableAsset || setupAsset) : (setupAsset || portableAsset);
+  if (!recommendedAsset) {
+    recommendedAsset = firstDownloadableAsset;
+  }
+
+  return {
+    version: normalizedVersion,
+    changelog,
+    releaseUrl,
+    recommendedAsset: recommendedAsset || null,
+  };
+}
+
+async function checkLauncherUpdate() {
+  try {
+    const latest = await fetchLatestLauncherRelease();
+    if (!latest || !latest.version) {
+      return false;
+    }
+
+    const localVersion = normalizeVersion(appVersion) || '0.0.0';
+    if (compareVersions(latest.version, localVersion) <= 0) {
+      return false;
+    }
+
+    const payload = {
+      version: latest.version,
+      changelog: latest.changelog,
+      releaseUrl: latest.releaseUrl || LAUNCHER_RELEASE_LATEST_URL,
+    };
+
+    if (latest.recommendedAsset) {
+      payload.recommendedAsset = latest.recommendedAsset;
+    }
+
+    queueLauncherUpdatePayload(payload);
+    return true;
+  } catch (error) {
+    console.error('No se pudo verificar la actualización del launcher:', error);
+    return false;
+  }
 }
 
 async function removePathIfExists(targetPath) {
@@ -2551,6 +2669,7 @@ function applyGlobalSettings(settings) {
 }
 
 function createWindow() {
+  mainWindowLoaded = false;
   mainWindow = new BrowserWindow({
     width: WINDOW_WIDTH,
     height: WINDOW_HEIGHT,
@@ -2573,8 +2692,10 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
   mainWindow.webContents.once('did-finish-load', () => {
+    mainWindowLoaded = true;
     initializeScrcpyLifecycle();
     broadcastThemeUpdate();
+    deliverLauncherUpdatePayload();
   });
 
   mainWindow.on('show', ensureFloatingButtonHierarchy);
@@ -2616,6 +2737,7 @@ function createWindow() {
       floatingButtonWindow.close();
       floatingButtonWindow = null;
     }
+    mainWindowLoaded = false;
     mainWindow = null;
   });
 }
@@ -2799,6 +2921,9 @@ app.whenReady().then(async () => {
   createWindow();
   createFloatingButtonWindow();
   broadcastThemeUpdate();
+  checkLauncherUpdate().catch((error) => {
+    console.error('Fallo inesperado al comprobar actualizaciones del launcher:', error);
+  });
 });
 
 app.on('window-all-closed', () => {

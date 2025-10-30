@@ -64,6 +64,12 @@ contextBridge.exposeInMainWorld('launcher', {
     ipcRenderer.on('scrcpy-lifecycle-event', subscription);
     return () => ipcRenderer.removeListener('scrcpy-lifecycle-event', subscription);
   },
+  onLauncherUpdateAvailable: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const subscription = (_event, payload) => callback(payload);
+    ipcRenderer.on('launcher-update-available', subscription);
+    return () => ipcRenderer.removeListener('launcher-update-available', subscription);
+  },
   moveWindow: (deltaX, deltaY) => {
     if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
     ipcRenderer.send('move-window', deltaX, deltaY);
