@@ -1,6 +1,6 @@
 {
   "name": "small-scrcpy-launcher",
-  "version": "1.0.0",
+  "version": "0.9.9",
   "description": "Electron launcher for scrcpy",
   "main": "main.js",
   "author": "marcealban",
